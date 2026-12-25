@@ -6,7 +6,7 @@ Bộ skill cá nhân cho ZCode, cài một lệnh trên mọi máy và cập nh�
 
 | Skill | Mô tả |
 |---|---|
-| [`bug-bounty-report-automation`](skills/bug-bounty-report-automation/SKILL.md) | Verify lỗi bug bounty, đẩy tới impact cao nhất, viết báo cáo song ngữ (EN + VI) và tự động chụp/ghép ảnh bằng chứng (Burp / browser-use). |
+| [`bug-bounty-report-automation`](skills/bug-bounty-report-automation/SKILL.md) | Verify lỗi bug bounty |
 | [`description-program`](skills/description-program/SKILL.md) | Tóm tắt nội dung bug bounty program thành description gọn cho tool testing (Artex): scope, out-of-scope, ghi chú truy cập. |
 
 ## Cách hoạt động
