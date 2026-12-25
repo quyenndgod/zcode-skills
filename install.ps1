@@ -51,12 +51,12 @@ foreach ($skill in Get-ChildItem $srcSkills -Directory) {
             try { $same = ((Resolve-Path $existingTarget).Path -ieq $target) } catch { $same = $false }
         }
         if ($same) {
-            Write-Host "== $name: da lien ket san -> $target"
+            Write-Host "== ${name}: da lien ket san -> $target"
             continue
         }
         $backup = "$link.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
         Move-Item -Force $link $backup
-        Write-Host "!! $name: da sao luu thu muc cu -> $backup"
+        Write-Host "!! ${name}: da sao luu thu muc cu -> $backup"
     }
 
     cmd /c mklink /J "$link" "$target" | Out-Null
