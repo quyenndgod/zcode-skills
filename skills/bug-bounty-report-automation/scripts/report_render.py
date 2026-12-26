@@ -16,7 +16,7 @@ report_state.json schema:
       "http":   { "step2": { "path": "evidence/step2_req.txt",
                              "redact": [["old", "new"]], "indent": 4 } },
       "images": [ { "step": 1, "file": "screenshots/buoc-1.png",
-                    "alt": "Step 1", "caption": "...", "kind": "burp" } ]
+                    "caption": "...", "kind": "burp" } ]
     }
 
 Template placeholders:
@@ -39,8 +39,9 @@ Exit code 1 when any check fails:
     missing **Affected APIs:** / **API bị ảnh hưởng:** block
     EN/VI image mismatch or report <-> manifest coverage mismatch
     cleanup step/bullet/heading (Dọn dẹp/Cleanup) in report
+    cleanup/restore note ("đã khôi phục trạng thái" / "state was restored") in report
     pentester-check block (Cần pentester kiểm tra / Notes for the pentester) in REPORT.md (EN)
-    Burp-first gate: more than one kind="script" image, or a script caption
+    Burp-first gate: more than one kind="terminal" (legacy "script") image, or a caption
         missing the terminal exception reason ("ngoại lệ"/"exception")
 """
 from __future__ import annotations
@@ -57,6 +58,7 @@ IMAGE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 IMG_PLACEHOLDER_RE = re.compile(r"\[(?:Chèn hình ảnh minh họa bước|Insert screenshot for step)[^\]]*\]")
 APPENDIX_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s*(Phụ lục|Appendix)\b", re.M | re.I)
 CLEANUP_STEP_RE = re.compile(r"^\s*(?:(?:\d+[.)]|[-*+]|#{1,6})\s*)?(?:\*\*)?(Dọn dẹp|Cleanup)\b", re.M | re.I)
+RESTORE_NOTE_RE = re.compile(r"đã khôi phục trạng thái|(?:account |profile )?state (?:was|has been) restored", re.I)
 PENTESTER_BLOCK_RE = re.compile(r"Cần pentester kiểm tra trước khi nộp|Notes for the pentester", re.I)
 
 
@@ -175,7 +177,9 @@ def main():
         if APPENDIX_HEADING_RE.search(text):
             errors.append(f"{name}: contains Phụ lục/Appendix section (not allowed)")
         for m in CLEANUP_STEP_RE.finditer(text):
-            errors.append(f"{name}: contains cleanup step/bullet (not allowed in report): {m.group(0).strip()[:80]}")
+            errors.append(f"{name}: contains cleanup step/bullet/heading (not allowed in report): {m.group(0).strip()[:80]}")
+        if RESTORE_NOTE_RE.search(text):
+            errors.append(f"{name}: contains cleanup/restore note (not allowed in report): {RESTORE_NOTE_RE.search(text).group(0)[:80]}")
         if name == "REPORT.md" and PENTESTER_BLOCK_RE.search(text):
             errors.append("REPORT.md: contains pentester-check block (EN submission copy must not include it; keep it in REPORT.vi.md only)")
         if api_label not in text:
@@ -201,14 +205,14 @@ def main():
     for f in sorted(refs_all - manifest_files):
         errors.append(f"image referenced in report but missing from images[]: {f}")
 
-    # Burp-first gate: toi da 1 anh terminal/script va caption phai ghi ro ly do ngoai le
-    script_imgs = [i for i in images if i.get("kind") == "script"]
-    if len(script_imgs) > 1:
-        errors.append(f"Burp-first gate: {len(script_imgs)} images with kind='script' (max 1 terminal exception per report)")
-    for i in script_imgs:
+    # Burp-first gate: toi da 1 anh terminal (legacy 'script') va caption phai ghi ro ly do ngoai le
+    terminal_imgs = [i for i in images if i.get("kind") in ("terminal", "script")]
+    if len(terminal_imgs) > 1:
+        errors.append(f"Burp-first gate: {len(terminal_imgs)} images with kind='terminal'/'script' (max 1 terminal exception per report)")
+    for i in terminal_imgs:
         cap = (i.get("caption") or "").lower()
         if "ngoại lệ" not in cap and "exception" not in cap:
-            errors.append(f"kind='script' caption must state the terminal exception reason ('ngoại lệ'/'exception'): {i.get('file')}")
+            errors.append(f"kind='terminal' caption must state the terminal exception reason ('ngoại lệ'/'exception'): {i.get('file')}")
 
     # manifest
     if images:

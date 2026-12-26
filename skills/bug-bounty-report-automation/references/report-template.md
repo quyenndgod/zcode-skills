@@ -3,7 +3,7 @@
 Khuyến nghị dùng một nguồn dữ liệu duy nhất cho cả hai bản báo cáo (Bước 1).
 
 ## Cấu trúc
-- `report_state.json`: `vars` (giá trị động: offerId, cartId, dossierUUID, order no., ngày, status…), `http` (block raw HTTP: `path`, `redact`, `indent`), `images[]` (`step`, `file`, `alt`, `caption`, `kind`).
+- `report_state.json`: `vars` (giá trị động: offerId, cartId, dossierUUID, order no., ngày, status…), `http` (block raw HTTP: `path`, `redact`, `indent`), `images[]` (`step`, `file`, `caption`, `kind` — alt lấy từ `{{img:<file>|<alt>}}` trong template).
 - `REPORT.tpl.md` (EN) và `REPORT.vi.tpl.md` (VI): nội dung báo cáo với placeholder `{{var:<name>}}`, `{{http:<name>}}` (chèn raw HTTP từ `evidence/...`), `{{img:<file>|<alt>}}`.
 - Mọi `{{...}}` khác (vd payload SSTI `{{7*7}}`, `{{config}}`) được giữ nguyên literal.
 - `images[]` trong state là nguồn duy nhất cho `evidence/manifest.json` — không gọi thêm `evidence.Manifest` cho cùng report.

@@ -217,7 +217,7 @@ class Manifest:
                 self.items = []
 
     def add(self, step: int, file: str, caption: str, kind: str = "browser"):
-        """kind: burp | browser | script | oast"""
+        """kind: burp | browser | terminal | oast (legacy alias: script)"""
         item = {"step": step, "file": file.replace("\\", "/"), "caption": caption, "kind": kind}
         self.items = [i for i in self.items if not (i.get("step") == step and i.get("file") == item["file"])]
         self.items.append(item)

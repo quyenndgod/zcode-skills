@@ -83,7 +83,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 m = evidence.Manifest(REPORT_DIR / "evidence")
 m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 ```
-- `kind`: `burp` | `browser` | `script` | `oast`; entry `kind="script"` phải ghi rõ lý do ngoại lệ trong caption (kèm chữ "ngoại lệ"/"exception").
+- `kind`: `burp` | `browser` | `terminal` | `oast` (`script` là alias cũ của `terminal`); entry `kind="terminal"` phải ghi rõ lý do ngoại lệ trong caption (kèm chữ "ngoại lệ"/"exception").
 - **Nguồn duy nhất**: khi dùng `report_render.py` (Bước 1) thì khai ảnh trong `report_state.json` (`images[]`) — renderer tự ghi `evidence/manifest.json`; **không** gọi thêm `evidence.Manifest` cho cùng report (sẽ bị ghi đè). `evidence.Manifest` chỉ dùng cho luồng ghép tay không template.
 
 ## Đặt tên file
@@ -114,8 +114,8 @@ m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 - [ ] Burp-first gate: ảnh đặt ở bước chứng minh chính (không bắt buộc mỗi bước đánh số có ảnh; bước không ảnh có text evidence đủ); bước khai thác chính có raw HTTP request đầy đủ khớp ảnh và `evidence/*_request.txt` (method/path/header/body, trừ phần đã redact)
 - [ ] Không dùng Phụ lục/Appendix; payload chính, full URL/path, raw HTTP request chính nằm trực tiếp trong bước Reproduce (1 lần), không chép script vào report; không còn bước nào chỉ ghi tên script (`python ...py`) mà thiếu nội dung
 - [ ] Text tóm tắt dấu hiệu chính; không chép full SQL error, stack trace, sha256, byte count, danh sách header đã có trong ảnh
-- [ ] Không có numbered step kiểu "Chạy script ..." / "Run the reproduction scripts"; finding HTTP mặc định có 0 ảnh `script`
-- [ ] Nếu có ảnh `script` (ngoại lệ): tối đa 1 ảnh/report, caption nêu rõ lý do ngoại lệ ("ngoại lệ"/"exception"), ảnh là screenshot thật cửa sổ terminal (không render/vẽ chữ), lệnh self-contained (không trỏ tới `evidence/...`/`*.py` nội bộ)
+- [ ] Không có numbered step kiểu "Chạy script ..." / "Run the reproduction scripts"; finding HTTP mặc định có 0 ảnh `terminal` (legacy `script`)
+- [ ] Nếu có ảnh `terminal` (ngoại lệ): tối đa 1 ảnh/report, caption nêu rõ lý do ngoại lệ ("ngoại lệ"/"exception"), ảnh là screenshot thật cửa sổ terminal (không render/vẽ chữ), lệnh self-contained (không trỏ tới `evidence/...`/`*.py` nội bộ)
 - [ ] Biến thể phụ không gộp vào ảnh terminal: nêu ngắn hoặc tách bước nếu cần ảnh
 - [ ] Có ảnh browser + khung đỏ cho bước UI/JS từ browser-use in-app browser (nếu finding có); không mở trình duyệt cá nhân của người dùng
 - [ ] Nếu có OAST/exfil: có ảnh Collaborator/interaction (timestamp, subdomain, dữ liệu) + manifest `kind="oast"`; dữ liệu người dùng khác chỉ chứng minh tối thiểu

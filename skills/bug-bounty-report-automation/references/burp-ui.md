@@ -6,14 +6,14 @@ Chi tiết thao tác Burp và chụp ảnh evidence. Luật chung (ảnh nguyên
 
 1. **Computer Use (CUA) + chụp full-res** — ổn định nhất khi Burp đổi layout/version:
    - Điều hướng bằng Computer Use (plugin `computer-use`, skill `computer-use:computer-use`, qua `mcp__node_repl__js`).
-   - Chụp ảnh cửa sổ Burp full-res 1936x1048 bằng `shot_window.ps1 -ProcessName BurpSuite -Out <png>` (hoặc `burp_ui.ps1 -Action shot`).
+   - Chụp ảnh cửa sổ Burp full-res 1936x1048 bằng `shot_window.ps1 -ProcessName BurpSuite -Out <png>` (script tự đưa Burp lên foreground; nếu dùng `burp_ui.ps1` thì chạy `-Action focus` trước rồi `-Action shot`).
 2. **`burp_ui.ps1`** — fallback/batch khi CUA không có (session chưa reload sau khi bật plugin) hoặc cần chụp nhiều ảnh một lần; toạ độ profile 1936x1048 đã chỉnh cho Burp 2026.7.3 (xem cuối file).
 
 ## Computer Use (CUA) — điều hướng Burp
 
 ### Chuẩn bị
 - Bật plugin `computer-use` (Settings → Plugin Management → Discover). **Session phải mở sau khi bật**; session đang chạy từ trước sẽ báo `Computer Use is unavailable for this node_repl session` → mở session mới.
-- Trong `mcp__node_repl__js`, bootstrap theo skill `computer-use` (root từ `ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT`), rồi:
+- Trong `mcp__node_repl__js`, bootstrap theo skill `computer-use` (root từ `ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT`; nếu `ZCODE_CUA_PLUGIN_ROOT` chưa set và `ZCODE_PLUGIN_ROOT` trỏ sang plugin khác — vd `browser-use` — thì dùng skill base dir của plugin computer-use, vd `C:\Users\Admin\.zcode\cli\plugins\cache\zcode-plugins-official\computer-use\0.6.6`), rồi:
   - `agent.computerUse.listApps()` → tìm app `"Burp Suite"` (tên OS liệt kê; `getApp("Burp Suite")`).
   - `const app = await agent.computerUse.getApp("Burp Suite")`.
   - `app.getScreenshot({ emit: false })` trả **JPEG 1280x688** (logical raster, DPI 150%) → lưu rồi convert PNG bằng PIL (~44 ms) nếu cần file PNG; ảnh đọc được nhưng nhỏ hơn 1936x1048 của `shot_window.ps1`.
@@ -42,7 +42,7 @@ Chi tiết thao tác Burp và chụp ảnh evidence. Luật chung (ảnh nguyên
 - Ô Search trên HTTP history **chỉ khớp URL/path** — nhập UUID header (`x-request-id`, `x-process-id`) hay chuỗi trong body đều ra **0 dòng**.
 - Dùng **URL/path substring unique** làm `-Search`: vd `6206ed20-…/exemption?dependent_id=b4d11440` (path + tham số đặc trưng); nếu nhiều row khớp → `-RowIndex`; nếu vẫn nhiều → chọn thêm tham số/đoạn path dài hơn.
 - Muốn kiểm header đặc trưng (`x-request-id`): dùng `-Find "<giá trị>" -Pane request` hoặc đọc Request pane trong ảnh; không dựa vào ô Search HTTP history để lọc theo header.
-- Muốn lọc theo header/body thật sự: dùng Filter settings của Burp (hoặc CUA) — ô Search không làm được.
+- Muốn lọc theo header/body thật sự: thử Filter settings của Burp (chưa test trên Burp 2026.7.3) hoặc dùng CUA / `-Find` trong viewer — ô Search không làm được.
 - `-Find "<anchor>"` + `-Pane response|request`: gõ anchor vào ô Search của viewer → Burp highlight + cuộn tới match đầu tiên; chọn anchor là dòng quyết định (field/giá trị cụ thể), không chọn từ chung.
 - Nếu `-Find` không cuộn tới đúng chỗ (layout lạ): `burp_ui.ps1 -Action wheel -X 1000 -Y 800 -Delta -450 -Out "<file>"` rồi `-Action shot -Out "<file>"`.
 
