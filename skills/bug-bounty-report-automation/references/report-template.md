@@ -12,7 +12,7 @@ Khuyến nghị dùng một nguồn dữ liệu duy nhất cho cả hai bản b�
 ```powershell
 python C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\report_render.py <REPORT_DIR>
 ```
-→ sinh `REPORT.md` + `REPORT.vi.md`, `evidence/manifest.json`, `REPORT_PREVIEW*.md/.html`; báo lỗi nếu còn placeholder / thiếu ảnh / còn Phụ lục / thiếu Affected APIs / manifest lệch report / vi phạm Burp-first gate / còn bước Dọn dẹp-Cleanup / bản EN còn khối Cần pentester.
+→ sinh `REPORT.md` + `REPORT.vi.md`, `evidence/manifest.json`, `REPORT_PREVIEW*.md/.html`; báo lỗi nếu còn placeholder / thiếu ảnh / còn Phụ lục / thiếu Affected APIs hoặc sai thứ tự (phải sau `**Category:**`, trước `### Description`) / thiếu hoặc sai thứ tự 4 phần / lệch số bước EN-VI / manifest lệch report / vi phạm Burp-first gate (có ảnh `burp` nhưng thiếu raw HTTP block) / còn bước Dọn dẹp-Cleanup / bản EN còn khối Cần pentester; cảnh báo (không fail) nếu thiếu dòng `Kết quả:`/`Result:`, API trong Affected APIs không có trong report, hoặc còn JWT sống.
 
 ## Quy tắc
 - Ảnh trong Reproduce: đặt `{{img:<file>|<alt>}}` trực tiếp tại bước cần ảnh; chỉ ghép tay không template mới để placeholder `[Chèn hình ảnh minh họa bước X]` (EN: `[Insert screenshot for step X]`).

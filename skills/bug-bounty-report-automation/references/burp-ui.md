@@ -13,7 +13,7 @@ Chi tiết thao tác Burp và chụp ảnh evidence. Luật chung (ảnh nguyên
 
 ### Chuẩn bị
 - Bật plugin `computer-use` (Settings → Plugin Management → Discover). **Session phải mở sau khi bật**; session đang chạy từ trước sẽ báo `Computer Use is unavailable for this node_repl session` → mở session mới.
-- Trong `mcp__node_repl__js`, bootstrap theo skill `computer-use` (root từ `ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT`; nếu `ZCODE_CUA_PLUGIN_ROOT` chưa set và `ZCODE_PLUGIN_ROOT` trỏ sang plugin khác — vd `browser-use` — thì dùng skill base dir của plugin computer-use, vd `C:\Users\Admin\.zcode\cli\plugins\cache\zcode-plugins-official\computer-use\0.6.6`), rồi:
+- Trong `mcp__node_repl__js`, bootstrap theo skill `computer-use` (root từ `ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT`; nếu `ZCODE_CUA_PLUGIN_ROOT` chưa set và `ZCODE_PLUGIN_ROOT` trỏ sang plugin khác — vd `browser-use` — thì dùng skill base dir của plugin computer-use: lấy thư mục version mới nhất trong `%USERPROFILE%\.zcode\cli\plugins\cache\zcode-plugins-official\computer-use\` — vd `...\computer-use\<version>`), rồi:
   - `agent.computerUse.listApps()` → tìm app `"Burp Suite"` (tên OS liệt kê; `getApp("Burp Suite")`).
   - `const app = await agent.computerUse.getApp("Burp Suite")`.
   - `app.getScreenshot({ emit: false })` trả **JPEG 1280x688** (logical raster, DPI 150%) → lưu rồi convert PNG bằng PIL (~44 ms) nếu cần file PNG; ảnh đọc được nhưng nhỏ hơn 1936x1048 của `shot_window.ps1`.

@@ -36,13 +36,22 @@ Exit code 1 when any check fails:
     missing http evidence file / referenced image / images[] file
     leftover [Chèn hình ảnh minh họa bước X] / [Insert screenshot for step X]
     Phụ lục/Appendix section
-    missing **Affected APIs:** / **API bị ảnh hưởng:** block
+    missing **Affected APIs:** / **API bị ảnh hưởng:** block, missing **Category:** line,
+        or Affected APIs block not placed between Category and ### Description
+    missing/out-of-order sections (### Description / Impact / Reproduce / Solution)
+    EN/VI step-count or Reproduce subheading mismatch
     EN/VI image mismatch or report <-> manifest coverage mismatch
     cleanup step/bullet/heading (Dọn dẹp/Cleanup) in report
     cleanup/restore note ("đã khôi phục trạng thái" / "state was restored") in report
     pentester-check block (Cần pentester kiểm tra / Notes for the pentester) in REPORT.md (EN)
     Burp-first gate: more than one kind="terminal" (legacy "script") image, or a caption
-        missing the terminal exception reason ("ngoại lệ"/"exception")
+        missing the terminal exception reason ("ngoại lệ"/"exception"); kind="burp" image
+        present but no raw HTTP request block in the report
+
+Warnings (printed, exit code stays 0):
+    no 'Result:'/'Kết quả:' line in a report
+    API listed in Affected APIs not found in the report body
+    possible live JWT in report (redact before submission)
 """
 from __future__ import annotations
 
@@ -52,6 +61,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PLACEHOLDER_RE = re.compile(r"\{\{(?:var|http|img):[^}]*\}\}")
 IMAGE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
@@ -60,6 +70,16 @@ APPENDIX_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s*(Phụ lục|Appendix)\b", r
 CLEANUP_STEP_RE = re.compile(r"^\s*(?:(?:\d+[.)]|[-*+]|#{1,6})\s*)?(?:\*\*)?(Dọn dẹp|Cleanup)\b", re.M | re.I)
 RESTORE_NOTE_RE = re.compile(r"đã khôi phục trạng thái|(?:account |profile )?state (?:was|has been) restored", re.I)
 PENTESTER_BLOCK_RE = re.compile(r"Cần pentester kiểm tra trước khi nộp|Notes for the pentester", re.I)
+SECTION_ORDER = ("Description", "Impact", "Reproduce", "Solution")
+SECTION_HEADING_RE = {
+    s: re.compile(rf"^#{{1,6}}\s+\*{{0,2}}{s}\*{{0,2}}\s*$", re.M) for s in SECTION_ORDER
+}
+CATEGORY_LINE_RE = re.compile(r"^\*\*Category:\*\*", re.M)
+API_BULLET_RE = re.compile(r"^\s*-\s*`([A-Z]+)\s+([^`\s]+)`\s*$")
+PLACEHOLDER_SEG_RE = re.compile(r"\{[^}]+\}|<[^>]+>")
+RESULT_LINE_RE = re.compile(r"^\s*(?:Result:|Kết quả:)", re.M)
+RAW_HTTP_RE = re.compile(r"^\s+(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\S+\s+HTTP/1\.1\s*$", re.M)
+JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}")
 
 
 def apply_redact(text: str, redact) -> str:
@@ -167,6 +187,10 @@ def main():
             errors.append(f"image missing: {f_rel}")
 
     refs_by_report: dict[str, set[str]] = {}
+    steps_by_report: dict[str, int] = {}
+    subheads_by_report: dict[str, int] = {}
+    raw_http_by_report: dict[str, bool] = {}
+    warnings: list[str] = []
     for name, api_label in [("REPORT.md", "**Affected APIs:**"), ("REPORT.vi.md", "**API bị ảnh hưởng:**")]:
         p = base / name
         if not p.exists():
@@ -182,13 +206,92 @@ def main():
             errors.append(f"{name}: contains cleanup/restore note (not allowed in report): {RESTORE_NOTE_RE.search(text).group(0)[:80]}")
         if name == "REPORT.md" and PENTESTER_BLOCK_RE.search(text):
             errors.append("REPORT.md: contains pentester-check block (EN submission copy must not include it; keep it in REPORT.vi.md only)")
-        if api_label not in text:
+
+        # Affected APIs block: present, placed between Category and Description, entries appear in the report body
+        api_m = re.search(rf"^{re.escape(api_label)}\s*$", text, re.M)
+        if not api_m:
             errors.append(f"{name}: missing {api_label} block")
+        else:
+            cat_m = CATEGORY_LINE_RE.search(text)
+            if not cat_m:
+                errors.append(f"{name}: missing **Category:** line")
+            elif api_m.start() < cat_m.start():
+                errors.append(f"{name}: {api_label} block must come after **Category:**")
+            desc_m = SECTION_HEADING_RE["Description"].search(text)
+            if desc_m and api_m.start() > desc_m.start():
+                errors.append(f"{name}: {api_label} block must come before ### Description")
+            body = text[api_m.end():]
+            started = False
+            block_end = 0
+            api_bullets: list[tuple[str, str]] = []
+            for ln in body.splitlines(keepends=True):
+                am = API_BULLET_RE.match(ln.rstrip("\n"))
+                if am:
+                    started = True
+                    api_bullets.append((am.group(1), am.group(2)))
+                elif ln.strip().startswith("- "):
+                    started = True
+                elif not ln.strip() and not started:
+                    pass
+                else:
+                    break
+                block_end += len(ln)
+            rest = body[block_end:]
+            for method, target in api_bullets:
+                if not (target.startswith("/") or "://" in target):
+                    continue
+                path = urlsplit(target).path or target
+                parts = re.split(r"(\{[^}]+\}|<[^>]+>)", path)
+                pat = "".join(
+                    r"[^\s\"'`)]+" if PLACEHOLDER_SEG_RE.fullmatch(seg) else re.escape(seg)
+                    for seg in parts if seg
+                )
+                if pat and not re.search(pat, rest):
+                    warnings.append(f"{name}: API in Affected APIs not found in report body: {method} {path}")
+
+        # 4 required sections in order
+        sec_pos: dict[str, int] = {}
+        for sec in SECTION_ORDER:
+            sm = SECTION_HEADING_RE[sec].search(text)
+            if not sm:
+                errors.append(f"{name}: missing section '### {sec}'")
+            else:
+                sec_pos[sec] = sm.start()
+        if len(sec_pos) == len(SECTION_ORDER):
+            order = [sec_pos[s] for s in SECTION_ORDER]
+            if order != sorted(order):
+                errors.append(f"{name}: sections out of order (expected Description -> Impact -> Reproduce -> Solution)")
+
+        if not RESULT_LINE_RE.search(text):
+            warnings.append(f"{name}: no 'Result:'/'Kết quả:' line found (expected on steps that confirm success)")
+        raw_http_by_report[name] = bool(RAW_HTTP_RE.search(text))
+        jm = JWT_RE.search(text)
+        if jm:
+            warnings.append(f"{name}: possible live JWT in report ({jm.group(0)[:20]}...) - redact before submission")
+        rep_m = SECTION_HEADING_RE["Reproduce"].search(text)
+        sol_m = SECTION_HEADING_RE["Solution"].search(text)
+        if rep_m and sol_m and sol_m.start() > rep_m.start():
+            rep_body = text[rep_m.end():sol_m.start()]
+            steps_by_report[name] = len(re.findall(r"^\s*\d+\.\s", rep_body, re.M))
+            subheads_by_report[name] = len(re.findall(r"^#{1,6}\s+\*\*[^*]+:\*\*\s*$", rep_body, re.M))
+
         refs = {r.strip().replace("\\", "/") for r in IMAGE_REF_RE.findall(text)}
         refs_by_report[name] = refs
         for ref in sorted(refs):
             if not (base / ref).exists():
                 errors.append(f"{name}: referenced image missing {ref}")
+
+    if "REPORT.md" in steps_by_report and "REPORT.vi.md" in steps_by_report:
+        if steps_by_report["REPORT.md"] != steps_by_report["REPORT.vi.md"]:
+            errors.append(
+                f"EN/VI step count mismatch: REPORT.md has {steps_by_report['REPORT.md']} numbered steps, "
+                f"REPORT.vi.md has {steps_by_report['REPORT.vi.md']}"
+            )
+        if subheads_by_report.get("REPORT.md", 0) != subheads_by_report.get("REPORT.vi.md", 0):
+            errors.append(
+                f"EN/VI Reproduce subheading mismatch: REPORT.md={subheads_by_report.get('REPORT.md', 0)}, "
+                f"REPORT.vi.md={subheads_by_report.get('REPORT.vi.md', 0)}"
+            )
 
     if "REPORT.md" in refs_by_report and "REPORT.vi.md" in refs_by_report:
         only_en = refs_by_report["REPORT.md"] - refs_by_report["REPORT.vi.md"]
@@ -213,8 +316,13 @@ def main():
         cap = (i.get("caption") or "").lower()
         if "ngoại lệ" not in cap and "exception" not in cap:
             errors.append(f"kind='terminal' caption must state the terminal exception reason ('ngoại lệ'/'exception'): {i.get('file')}")
+    if any((i.get("kind") or "").lower() == "burp" for i in images):
+        for name in ("REPORT.md", "REPORT.vi.md"):
+            if name in raw_http_by_report and not raw_http_by_report[name]:
+                errors.append(f"{name}: kind='burp' image present but no raw HTTP request block found (Burp-first gate)")
 
     # manifest
+    manifest_path = base / "evidence" / "manifest.json"
     if images:
         manifest = [
             {"step": int(i.get("step", 0)), "file": i["file"], "caption": i.get("caption", ""), "kind": i.get("kind", "browser")}
@@ -222,8 +330,11 @@ def main():
         ]
         manifest.sort(key=lambda x: (x["step"], x["file"]))
         (base / "evidence").mkdir(parents=True, exist_ok=True)
-        (base / "evidence" / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"[report_render] manifest: {len(manifest)} entries")
+    elif manifest_path.exists():
+        manifest_path.write_text("[]", encoding="utf-8")
+        print("[report_render] manifest: 0 entries (cleared stale manifest)")
 
     # previews (strip 4-backtick fence lines like ``````markdown and ``````)
     for src_name, dst_name in [("REPORT.md", "REPORT_PREVIEW.md"), ("REPORT.vi.md", "REPORT_PREVIEW.vi.md")]:
@@ -252,6 +363,10 @@ def main():
     else:
         print("[report_render] pandoc not found -> skipped HTML previews")
 
+    if warnings:
+        print("\n[report_render] WARNINGS:")
+        for w in warnings:
+            print("  -", w)
     if errors:
         print("\n[report_render] ERRORS:")
         for e in errors:

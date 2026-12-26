@@ -10,6 +10,8 @@ Dung trong script Python chay bang Bash cua ZCode:
 
 Moi request cua browser se di qua Burp -> Proxy -> HTTP history.
 profile_dir (tuy chon): giu cookie/localStorage giua cac lan chay (login 1 lan dung nhieu buoc).
+headless=True (mac dinh): khong bat cua so tren desktop nguoi dung; chi dat headless=False khi
+nguoi dung muon xem truc tiep.
 """
 from contextlib import contextmanager
 
@@ -22,7 +24,7 @@ DEFAULT_VIEWPORT = {"width": 1366, "height": 768}
 
 
 @contextmanager
-def burp_browser(profile_dir=None, headless=False, proxy=BURP_PROXY, slow_mo=0, viewport=DEFAULT_VIEWPORT):
+def burp_browser(profile_dir=None, headless=True, proxy=BURP_PROXY, slow_mo=0, viewport=DEFAULT_VIEWPORT):
     with sync_playwright() as p:
         launch_kwargs = dict(
             headless=headless,
