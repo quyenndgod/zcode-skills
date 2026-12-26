@@ -132,7 +132,8 @@ def main():
         print(f"[report_render] missing {state_path}")
         sys.exit(2)
     try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        # utf-8-sig: chap nhan ca file luu tu Notepad co BOM UTF-8
+        state = json.loads(state_path.read_text(encoding="utf-8-sig"))
     except Exception as e:
         print(f"[report_render] invalid {state_path}: {e}")
         sys.exit(2)
@@ -143,7 +144,7 @@ def main():
         if not tpl_path.exists():
             errors.append(f"missing template {tpl_path}")
             continue
-        tpl = tpl_path.read_text(encoding="utf-8")
+        tpl = tpl_path.read_text(encoding="utf-8-sig")
         out = render(tpl, state, base, errors, tpl_name)
         (base / out_name).write_text(out, encoding="utf-8")
         # Chi bao placeholder cua template chua duoc thay; {{...}} literal trong payload/evidence duoc giu nguyen.

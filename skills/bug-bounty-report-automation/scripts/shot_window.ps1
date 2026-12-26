@@ -3,11 +3,13 @@
 # khi can anh evidence khong phai Burp/browser.
 #
 # Dung:
-#   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -TitleLike "Windows Terminal"
 #   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -ProcessName "WindowsTerminal"
+#   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -TitleLike "PowerShell"
 #   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -Hwnd 123456
 #
 # Chon cua so theo -Hwnd, hoac -ProcessName, hoac -TitleLike (khop chuoi con trong tieu de).
+# Luu y: tieu de cua so Windows Terminal la tieu de tab dang active (vd "Windows PowerShell"),
+# khong phai "Windows Terminal" -> uu tien -ProcessName "WindowsTerminal" (nhieu cua so -> -Hwnd).
 # Script dua cua so len foreground, chup dung vung cua so bang CopyFromScreen -> PNG nguyen ban.
 param(
   [Parameter(Mandatory=$true)][string]$Out,
