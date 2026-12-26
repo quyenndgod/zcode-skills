@@ -104,7 +104,7 @@ m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 - [ ] `REPORT.md` + `REPORT.vi.md` không còn placeholder (`[Chèn hình ảnh minh họa bước` / `[Insert screenshot for step`); mọi file ảnh được tham chiếu đều tồn tại; đúng format 4 phần; facts/số liệu/ảnh khớp nhau giữa hai bản
 - [ ] Cả hai bản có khối `**Affected APIs:**` / `**API bị ảnh hưởng:**` ngay sau `**Category:**`, trước `### Description`; mọi API trong khối khớp với request trong Reproduce
 - [ ] Không có thông tin bên lề: không số finding (`finding #`, `#15`...), `cross-check`, `supersedes`, lịch sử gộp finding hay ghi chú điều tra; Reproduce chỉ gồm các bước của đúng lỗi đang tái hiện
-- [ ] Không có numbered step/bullet `Dọn dẹp`/`Cleanup`; report không ghi "đã khôi phục trạng thái"
+- [ ] Không có bước/bullet/heading `Dọn dẹp`/`Cleanup`; report không ghi "đã khôi phục trạng thái"
 - [ ] `REPORT.md` (EN) + `REPORT_PREVIEW.md` không chứa khối `Cần pentester kiểm tra trước khi nộp` / `Notes for the pentester` (khối chỉ ở `REPORT.vi.md`)
 - [ ] Có ảnh Burp cho request/response chính (thấy URL + status + evidence)
 - [ ] Burp-first gate: ảnh đặt ở bước chứng minh chính (không bắt buộc mỗi bước đánh số có ảnh; bước không ảnh có text evidence đủ); bước khai thác chính có raw HTTP request đầy đủ khớp ảnh và `evidence/*_request.txt` (method/path/header/body, trừ phần đã redact)

@@ -16,7 +16,7 @@ python C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\report_
 
 ## Quy tắc
 - Ảnh trong Reproduce: đặt `{{img:<file>|<alt>}}` trực tiếp tại bước cần ảnh; chỉ ghép tay không template mới để placeholder `[Chèn hình ảnh minh họa bước X]` (EN: `[Insert screenshot for step X]`).
-- Raw HTTP block: đặt `{{http:step2}}` trên dòng riêng trong khối ```http; mục `http` cho phép `redact: [[old, new]]` (che token/serial) và `indent` (mặc định 4). Không gõ tay raw request vào template.
+- Raw HTTP block: đặt `{{http:step2}}` trên dòng riêng trong khối mã HTTP (ngôn ngữ `http`); mục `http` cho phép `redact: [[old, new]]` (che token/serial) và `indent` (mặc định 4). Không gõ tay raw request vào template.
 - Khối "Cần pentester kiểm tra trước khi nộp": chỉ để trong `REPORT.vi.tpl.md` / `REPORT.vi.md`; `REPORT.tpl.md` / `REPORT.md` (EN) và `REPORT_PREVIEW.md` không chứa (renderer báo lỗi nếu bản EN còn).
 - Chạy lại chuỗi (ID mới): chỉ sửa `report_state.json` rồi render lại — không sửa tay 2 báo cáo.
 - Schema đầy đủ xem docstring `scripts/report_render.py`.

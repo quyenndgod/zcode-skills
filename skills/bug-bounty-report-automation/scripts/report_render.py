@@ -38,7 +38,7 @@ Exit code 1 when any check fails:
     Phụ lục/Appendix section
     missing **Affected APIs:** / **API bị ảnh hưởng:** block
     EN/VI image mismatch or report <-> manifest coverage mismatch
-    cleanup step/bullet (Dọn dẹp/Cleanup) in report
+    cleanup step/bullet/heading (Dọn dẹp/Cleanup) in report
     pentester-check block (Cần pentester kiểm tra / Notes for the pentester) in REPORT.md (EN)
     Burp-first gate: more than one kind="script" image, or a script caption
         missing the terminal exception reason ("ngoại lệ"/"exception")
@@ -56,7 +56,7 @@ PLACEHOLDER_RE = re.compile(r"\{\{(?:var|http|img):[^}]*\}\}")
 IMAGE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 IMG_PLACEHOLDER_RE = re.compile(r"\[(?:Chèn hình ảnh minh họa bước|Insert screenshot for step)[^\]]*\]")
 APPENDIX_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s*(Phụ lục|Appendix)\b", re.M | re.I)
-CLEANUP_STEP_RE = re.compile(r"^\s*(?:\d+[.)]\s*|[-*]\s*)(?:\*\*)?(Dọn dẹp|Cleanup)\b", re.M | re.I)
+CLEANUP_STEP_RE = re.compile(r"^\s*(?:(?:\d+[.)]|[-*+]|#{1,6})\s*)?(?:\*\*)?(Dọn dẹp|Cleanup)\b", re.M | re.I)
 PENTESTER_BLOCK_RE = re.compile(r"Cần pentester kiểm tra trước khi nộp|Notes for the pentester", re.I)
 
 

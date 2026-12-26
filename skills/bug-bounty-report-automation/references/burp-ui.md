@@ -37,7 +37,6 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 
 ## Xử lý tình huống
 - Burp lệch tab/không thấy request → nhờ người dùng bấm đúng request trong Burp rồi chạy `-Action shot -Out "<file>"`.
-- `send_via_burp`/curl treo quá timeout → Intercept đang bật; nhắc người dùng tắt Intercept.
 - Trong lúc script chạy, chuột bị điều khiển — nhắc người dùng không dùng chuột.
 - Ảnh Burp phải đúng cửa sổ Burp: sau khi chụp, Read ảnh để xác nhận; nếu ảnh là cửa sổ khác (người dùng chuyển cửa sổ giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại.
 - `-Search` phải là chuỗi unique trong URL/host/header (không dùng chuỗi match nhiều row; không dựa vào body).
