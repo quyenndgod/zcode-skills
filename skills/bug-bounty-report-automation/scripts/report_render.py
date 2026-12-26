@@ -51,7 +51,7 @@ Exit code 1 when any check fails:
 Warnings (printed, exit code stays 0):
     no 'Result:'/'Kết quả:' line in a report
     API listed in Affected APIs not found in the report body
-    possible live JWT in report (redact before submission)
+    possible JWT in report (chi can che neu la token that / khong phai tai khoan test)
 """
 from __future__ import annotations
 
@@ -267,7 +267,7 @@ def main():
         raw_http_by_report[name] = bool(RAW_HTTP_RE.search(text))
         jm = JWT_RE.search(text)
         if jm:
-            warnings.append(f"{name}: possible live JWT in report ({jm.group(0)[:20]}...) - redact before submission")
+            warnings.append(f"{name}: possible JWT in report ({jm.group(0)[:20]}...) - chi can che neu la token that/khong phai tai khoan test")
         rep_m = SECTION_HEADING_RE["Reproduce"].search(text)
         sol_m = SECTION_HEADING_RE["Solution"].search(text)
         if rep_m and sol_m and sol_m.start() > rep_m.start():

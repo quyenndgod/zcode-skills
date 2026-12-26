@@ -9,6 +9,21 @@ Chi tiết thao tác Burp và chụp ảnh evidence. Luật chung (ảnh nguyên
    - Chụp ảnh cửa sổ Burp full-res 1936x1048 bằng `shot_window.ps1 -ProcessName BurpSuite -Out <png>` (script tự đưa Burp lên foreground; nếu dùng `burp_ui.ps1` thì chạy `-Action focus` trước rồi `-Action shot`).
 2. **`burp_ui.ps1`** — fallback/batch khi CUA không có (session chưa reload sau khi bật plugin) hoặc cần chụp nhiều ảnh một lần; toạ độ profile 1936x1048 đã chỉnh cho Burp 2026.7.3 (xem cuối file).
 
+## Crop ảnh Burp — Request + Response
+
+Ảnh Burp đưa vào report là **vùng 2 pane Request + Response** của đúng request (không phải ảnh toàn cửa sổ). Chụp full-res như trên rồi crop:
+
+```python
+import sys; sys.path.insert(0, r"C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts")
+import evidence
+evidence.crop_shot(RAW_PNG, (x1, y1, x2, y2), OUT_PNG)   # PIL crop
+```
+
+- Vùng giữ: tiêu đề `Request`/`Response` + thanh tab Pretty/Raw/Hex + nội dung request (request line, headers, body) và response (status line, headers, body). Bỏ: bảng HTTP history/Repeater tab bar, cột Inspector, thanh status bar.
+- Cách xác định box: trên ảnh full-res 1936x1048, đo vùng pane (Repeater: pane bắt đầu dưới thanh Send; HTTP history: viewer ở dưới bảng; cạnh trái = mép trái pane Request, cạnh phải = mép phải pane Response). Có thể chụp trực tiếp vùng pane bằng `CopyFromScreen` với rect thay vì crop sau.
+- Ảnh crop phải còn method + path, status, body chứng minh; ảnh crop xong mới Read-verify 1 lần.
+- Ảnh toàn cửa sổ chỉ là bước trung gian (không đưa vào report).
+
 ## Computer Use (CUA) — điều hướng Burp
 
 ### Chuẩn bị
@@ -20,6 +35,8 @@ Chi tiết thao tác Burp và chụp ảnh evidence. Luật chung (ảnh nguyên
   - Burp là Java Swing → không có AX tree; chọn toạ độ từ raster hiện tại (theo skill computer-use), dùng `app.click([x, y])`, `app.pressKey(...)`, `app.typeText(...)` (hoặc `app.paste(...)` nhanh hơn cho chuỗi dài).
 
 ### Flow đã verify (Burp Professional 2026.7.3, 1936x1048 → raster 1280x688)
+> Nguồn có thể là **Repeater** (click tab Repeater → chọn tab → click Send → screenshot) hoặc **HTTP history** (flow dưới đây); ảnh cuối luôn crop Request + Response.
+
 1. Click tab **Proxy** → **HTTP history**.
 2. Click ô **Search** (góc phải trên HTTP history) → `Ctrl+A` → gõ/paste **URL/path substring unique** (vd `6206ed20-…/exemption?dependent_id=b4d11440`; xem mục filter bên dưới).
 3. Click đúng row trong bảng (row khớp duy nhất) → Request/Response hiện request cần chụp.
@@ -59,7 +76,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 - Kiểu Repeater (chỉ request idempotent): `burp_ui.ps1 -Action repeater -Search "<URL/path substring unique>" -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
 - Nhiều ảnh: `-Action batch -PlanFile plan.json`.
 - Request chưa có trong HTTP history: gửi qua Burp (`send_via_burp` hoặc `curl -x http://127.0.0.1:8080 -k`) — nếu cần chụp nhiều request, gửi request cần chụp sau cùng.
-- Ảnh HTTP history dùng cho chuỗi tự chạy/đối chứng (vd zero-click page load → API → callback) hoặc liệt kê biến thể phụ; ảnh Repeater dùng cho bước chính chứng minh lỗi.
+- Nguồn chụp: Repeater hoặc HTTP history (đúng request); ảnh cuối luôn **crop Request + Response** (xem mục Crop).
 
 ### Xử lý tình huống
 - **Ảnh chụp ra sai request** (filter trống/chọn nhầm row): Read ảnh verify (method/path/x-request-id) → chụp lại bằng CUA (ổn định hơn) hoặc chỉnh toạ độ profile; không nhận ảnh chỉ vì thấy status 200.

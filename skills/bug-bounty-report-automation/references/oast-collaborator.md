@@ -15,7 +15,7 @@ Dùng khi cần chứng minh dữ liệu/request đi ra một domain bên ngoài
 
 ## Dữ liệu & phạm vi
 
-- **Tài khoản test của mình (self-owned/throwaway):** exfil thoải mái để chứng minh; vẫn nên dùng throwaway, revoke/rotate token sau khi kiểm thử và che signature/token sống trong bản nộp nếu có thể.
+- **Tài khoản test của mình (self-owned/throwaway):** exfil thoải mái để chứng minh; vẫn nên dùng throwaway và revoke/rotate token sau khi kiểm thử; token của tài khoản test không cần che `***` trong ảnh.
 - **Tài khoản/dữ liệu người dùng khác:** chỉ chứng minh tối thiểu — 1 trường không nhạy cảm, marker hoặc prefix; không kéo full PII/records ra ngoài; ưu tiên chứng minh truy cập bằng replay/read thay vì exfil hàng loạt.
 - **Chính sách chương trình:** kiểm tra program có cấm OAST/domain ngoài không. Nếu cấm hoặc Collaborator bị chặn → fallback `interactsh` (CLI, self-host được), webhook.site, hoặc listener self-hosted; ghi rõ provider trong report.
 

@@ -5,6 +5,7 @@ Cac ham chinh:
   read_http_request()    - doc raw request da luu (evidence/*_request.txt) de dan vao report
   format_http_request()  - tao block raw HTTP/1.1 request tu method/url/headers/body
   annotate()             - ve khung do (hoac nhieu khung) len anh PNG (chi khung, khong ve chu)
+  crop_shot()            - crop anh Burp lay phan Request + Response (2 pane) lam anh evidence
   check_shot()           - kiem nhanh anh screenshot khong den/trong/tran truoc khi Read
   shot_element()         - chup viewport Playwright + khung do quanh element (selector hoac box)
   Manifest               - quan ly manifest.json: buoc -> file anh -> caption
@@ -168,6 +169,27 @@ def annotate(src_png: str | Path, rects, out_png: str | Path | None = None, colo
     for (x, y, w, h) in rects:
         draw.rectangle([int(x), int(y), int(x + w), int(y + h)], outline=color, width=width)
     img.save(out_png)
+    return out_png
+
+
+def crop_shot(src_png: str | Path, box, out_png: str | Path | None = None):
+    """Crop anh chup cua so Burp lay phan Request + Response (2 pane) lam anh evidence.
+
+    box = (x1, y1, x2, y2) tinh bang pixel tren anh goc (vd anh full-res 1936x1048).
+    Vung giu: tieu de Request/Response + thanh tab Pretty/Raw/Hex + noi dung request/response;
+    bo bang HTTP history/Repeater tab bar, cot Inspector, status bar.
+    Tra ve duong dan file anh da crop (ghi de src neu out_png=None).
+    """
+    src_png = Path(src_png)
+    out_png = Path(out_png) if out_png else src_png
+    x1, y1, x2, y2 = (int(v) for v in box)
+    img = Image.open(src_png)
+    w, h = img.size
+    x1, x2 = max(0, min(x1, w)), max(0, min(x2, w))
+    y1, y2 = max(0, min(y1, h)), max(0, min(y2, h))
+    if x2 <= x1 or y2 <= y1:
+        raise ValueError(f"crop_shot: box khong hop le {box} (anh {w}x{h})")
+    img.crop((x1, y1, x2, y2)).save(out_png)
     return out_png
 
 
