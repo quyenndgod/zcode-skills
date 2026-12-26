@@ -29,9 +29,13 @@ public class W32Shot {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 }
 "@
+
+# DPI-aware: GetWindowRect/CopyFromScreen tra ve pixel vat ly khi man hinh scale != 100% (vd 150%)
+[W32Shot]::SetProcessDPIAware() | Out-Null
 
 if ($Hwnd -eq 0 -and $ProcessName -ne "") {
   $p = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue |

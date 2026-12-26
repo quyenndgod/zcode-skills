@@ -5,6 +5,7 @@ Cac ham chinh:
   read_http_request()    - doc raw request da luu (evidence/*_request.txt) de dan vao report
   format_http_request()  - tao block raw HTTP/1.1 request tu method/url/headers/body
   annotate()             - ve khung do (hoac nhieu khung) len anh PNG (chi khung, khong ve chu)
+  check_shot()           - kiem nhanh anh screenshot khong den/trong/tran truoc khi Read
   shot_element()         - chup viewport Playwright + khung do quanh element (selector hoac box)
   Manifest               - quan ly manifest.json: buoc -> file anh -> caption
 
@@ -24,7 +25,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import requests
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 BURP_PROXY = "http://127.0.0.1:8080"
@@ -97,7 +98,15 @@ def send_via_burp(
         _write_raw(out / f"{name}_request.txt", raw_req)
 
         resp_head = [f"HTTP/1.1 {r.status_code} {r.reason}"]
+        decoded = (r.headers.get("Content-Encoding") or "").strip().lower() not in ("", "identity")
         for k, v in r.headers.items():
+            kl = k.lower()
+            if kl == "transfer-encoding":
+                continue  # body da duoc requests giai chunk
+            if kl == "content-encoding" and decoded:
+                continue  # body da duoc requests giai nen -> header phai khop body luu
+            if kl == "content-length" and decoded:
+                v = str(len(r.text.encode("utf-8")))
             resp_head.append(f"{k}: {v}")
         raw_resp = "\r\n".join(resp_head) + "\r\n\r\n" + r.text
         _write_raw(out / f"{name}_response.txt", raw_resp)
@@ -160,6 +169,40 @@ def annotate(src_png: str | Path, rects, out_png: str | Path | None = None, colo
         draw.rectangle([int(x), int(y), int(x + w), int(y + h)], outline=color, width=width)
     img.save(out_png)
     return out_png
+
+
+def check_shot(path: str | Path, min_std: float = 8.0, min_bytes: int = 2000):
+    """Kiem tra nhanh anh screenshot truoc khi Read: khong den/trong/gan nhu mot mau.
+
+    Tra ve dict {ok, file, bytes, width, height, mean, std, reason}. ok=False khi file qua nho,
+    anh gan nhu mot mau (std < min_std), hoac do sang trung binh ~0 (den) / ~255 (trang).
+    """
+    p = Path(path)
+    info = {"ok": False, "file": str(p), "bytes": 0, "width": 0, "height": 0, "mean": None, "std": None, "reason": ""}
+    if not p.exists():
+        info["reason"] = "file not found"
+        return info
+    info["bytes"] = p.stat().st_size
+    try:
+        with Image.open(p) as im:
+            info["width"], info["height"] = im.size
+            st = ImageStat.Stat(im.convert("L"))
+            info["mean"] = round(st.mean[0], 1)
+            info["std"] = round(st.stddev[0], 1)
+    except Exception as e:
+        info["reason"] = f"cannot open image: {e}"
+        return info
+    if info["bytes"] < min_bytes:
+        info["reason"] = f"file too small ({info['bytes']} bytes)"
+    elif info["std"] < min_std:
+        info["reason"] = f"image nearly uniform (std={info['std']}) - blank/black screenshot?"
+    elif info["mean"] < 8:
+        info["reason"] = f"image nearly black (mean={info['mean']})"
+    elif info["mean"] > 253:
+        info["reason"] = f"image nearly white (mean={info['mean']})"
+    else:
+        info["ok"] = True
+    return info
 
 
 def shot_element(
