@@ -38,8 +38,10 @@ Exit code 1 when any check fails:
     Phụ lục/Appendix section
     missing **Affected APIs:** / **API bị ảnh hưởng:** block
     EN/VI image mismatch or report <-> manifest coverage mismatch
+    cleanup step/bullet (Dọn dẹp/Cleanup) in report
+    pentester-check block (Cần pentester kiểm tra / Notes for the pentester) in REPORT.md (EN)
     Burp-first gate: more than one kind="script" image, or a script caption
-        missing "rendered from captured output"
+        missing the terminal exception reason ("ngoại lệ"/"exception")
 """
 from __future__ import annotations
 
@@ -54,6 +56,8 @@ PLACEHOLDER_RE = re.compile(r"\{\{(?:var|http|img):[^}]*\}\}")
 IMAGE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 IMG_PLACEHOLDER_RE = re.compile(r"\[(?:Chèn hình ảnh minh họa bước|Insert screenshot for step)[^\]]*\]")
 APPENDIX_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s*(Phụ lục|Appendix)\b", re.M | re.I)
+CLEANUP_STEP_RE = re.compile(r"^\s*(?:\d+[.)]\s*|[-*]\s*)(?:\*\*)?(Dọn dẹp|Cleanup)\b", re.M | re.I)
+PENTESTER_BLOCK_RE = re.compile(r"Cần pentester kiểm tra trước khi nộp|Notes for the pentester", re.I)
 
 
 def apply_redact(text: str, redact) -> str:
@@ -169,6 +173,10 @@ def main():
             errors.append(f"{name}: leftover image placeholder {m.group(0)}")
         if APPENDIX_HEADING_RE.search(text):
             errors.append(f"{name}: contains Phụ lục/Appendix section (not allowed)")
+        for m in CLEANUP_STEP_RE.finditer(text):
+            errors.append(f"{name}: contains cleanup step/bullet (not allowed in report): {m.group(0).strip()[:80]}")
+        if name == "REPORT.md" and PENTESTER_BLOCK_RE.search(text):
+            errors.append("REPORT.md: contains pentester-check block (EN submission copy must not include it; keep it in REPORT.vi.md only)")
         if api_label not in text:
             errors.append(f"{name}: missing {api_label} block")
         refs = {r.strip().replace("\\", "/") for r in IMAGE_REF_RE.findall(text)}
@@ -192,13 +200,14 @@ def main():
     for f in sorted(refs_all - manifest_files):
         errors.append(f"image referenced in report but missing from images[]: {f}")
 
-    # Burp-first gate: toi da 1 anh terminal/script va caption phai ghi ro render + ly do ngoai le
+    # Burp-first gate: toi da 1 anh terminal/script va caption phai ghi ro ly do ngoai le
     script_imgs = [i for i in images if i.get("kind") == "script"]
     if len(script_imgs) > 1:
         errors.append(f"Burp-first gate: {len(script_imgs)} images with kind='script' (max 1 terminal exception per report)")
     for i in script_imgs:
-        if "rendered from captured output" not in (i.get("caption") or "").lower():
-            errors.append(f"kind='script' caption must state 'rendered from captured output' + exception reason: {i.get('file')}")
+        cap = (i.get("caption") or "").lower()
+        if "ngoại lệ" not in cap and "exception" not in cap:
+            errors.append(f"kind='script' caption must state the terminal exception reason ('ngoại lệ'/'exception'): {i.get('file')}")
 
     # manifest
     if images:

@@ -1,70 +1,123 @@
 # Evidence Guide — ảnh minh họa cho báo cáo bug bounty
 
-> Thứ tự: **Bước 0 Verify (CONFIRMED)** → **Bước 1 viết report text (placeholder ảnh)** → **Bước 2 chụp + Read kiểm ảnh** → **Bước 3 ghép ảnh**.
+> Thứ tự: **Bước 0 Verify (CONFIRMED)** → **Bước 1 viết report text (ảnh trong template / placeholder)** → **Bước 2 chụp + Read kiểm ảnh** → **Bước 3 ghép ảnh**.
 > Chỉ chụp ảnh sau khi verify `CONFIRMED`; ảnh có thể lưu file sớm nhưng chỉ Read/kiểm tra sau khi report text đã viết xong.
+> Luật chung (ảnh nguyên bản không chữ, thứ tự ưu tiên công cụ, Burp-first, không mở trình duyệt người dùng) ở `SKILL.md` "Luật cứng"; file này hướng dẫn chọn/chụp/kiểm ảnh.
 
 ## Thứ tự ưu tiên công cụ
+Ảnh PoC phải trông như người dùng thật thực hiện — ưu tiên ảnh browser/Burp thật, không thay bằng ảnh terminal:
 
-Ảnh PoC nên trông như người dùng thật thực hiện — ưu tiên ảnh browser/Burp thật, không thay bằng ảnh terminal render:
-
-1. **Browser-use (in-app browser ZCode)** — UI/JS/XSS/zero-click: `tab.screenshot()` qua `mcp__node_repl__js` (skill `browser-use:control-browser`, `agent.browsers.get("iab")`), khung đỏ bằng `evidence.annotate()`.
-2. **Burp Suite** — các bước cần ảnh request/response/replay/HTTP history: `burp_ui.ps1 -Action repeater/history/shot` (Repeater cho bước chính idempotent; HTTP history cho bước stateful/chuỗi/đối chứng/biến thể phụ). **Bước 0 verify chỉ cần verdict: ưu tiên curl/requests trực tiếp, không bắt buộc qua Burp.**
-3. **Terminal** — chỉ là ngoại lệ khi thật sự không thể biểu diễn bằng request Burp/browser (race, timing, sequence) hoặc Burp/Cloudflare không khả dụng: `evidence.terminal_shot()`.
-
-**Luật cứng Burp-first:**
-- Bước khai thác chính trong Reproduce có raw HTTP request đầy đủ (method, path, header kể cả `Authorization`, body) chép từ `evidence/stepN_*_request.txt` của lần gửi qua Burp, không gõ tay, không ghi "xem Phụ lục" (không còn Phụ lục), và phải khớp ảnh (method/path/header/body, trừ phần đã redact). Bước phụ/đối chứng có thể ghi gọn `METHOD /path` + body/header khác biệt; header chung đặt ở Chuẩn bị. Evidence Burp chỉ tạo khi làm report (gửi request chính 1-3 bước qua Burp); Bước 0 verify dùng curl/requests trực tiếp, không cần Burp; request stateful phải lấy ID/state từ chính lần gửi Burp (xem SKILL Bước 0b).
-- Script chỉ là công cụ sinh giá trị (JWT/payload/URL/encode) hoặc cho hành vi không biểu diễn được bằng một request; giá trị sinh ra đưa vào Burp Repeater và ảnh của bước là ảnh Repeater. Cấm bước đánh số kiểu "Chạy script ..." và cấm ảnh terminal cho bước Burp/browser làm được. Script/evidence nằm trong thư mục report, không chép vào report.
-- Biến thể phụ không gộp vào một ảnh terminal: nêu ngắn trong bước hoặc tách bước nếu cần ảnh.
-- Ngoại lệ terminal: tối đa 1 ảnh/report, lệnh trong ảnh **self-contained** (curl một dòng đủ URL/header/body; không trỏ tới `evidence/...` hay `*.py` nội bộ), caption/manifest ghi rõ lý do ngoại lệ.
-- **Không dùng Phụ lục/Appendix**: payload chính, full URL/path, raw HTTP request chính đặt trực tiếp trong bước Reproduce liên quan (1 lần, không lặp); report ngắn gọn: chi tiết dài (SQL error, stack trace, sha256, byte count, header) để trong ảnh, text chỉ tóm tắt dấu hiệu chính.
-- Ảnh đặt ở bước chứng minh chính; **không bắt buộc mỗi bước đánh số có ảnh**; bước không ảnh cần text evidence đủ rõ.
-
-Không mở Chrome/Edge cá nhân của người dùng hay cửa sổ Playwright trên desktop; `burp_browser.py` chỉ là fallback (ưu tiên `headless=True`) khi IAB không dùng được hoặc bước đó bắt buộc traffic qua Burp.
+1. **Browser-use (in-app browser ZCode)** — UI/JS/XSS/zero-click: `tab.screenshot()` qua `mcp__node_repl__js` (skill `browser-use:control-browser`, `agent.browsers.get("iab")`), khung đỏ bằng `evidence.annotate()` (chỉ khung, không chữ).
+2. **Burp Suite** — các bước cần ảnh request/response/replay/HTTP history: `burp_ui.ps1 -Action repeater/history/shot` (Repeater cho bước chính idempotent; HTTP history cho bước stateful/chuỗi/đối chứng/biến thể phụ). Chi tiết thao tác: `references/burp-ui.md`. **Bước 0 verify chỉ cần verdict: ưu tiên curl/requests trực tiếp, không bắt buộc qua Burp.**
+3. **Terminal** — chỉ là ngoại lệ khi thật sự không thể biểu diễn bằng request Burp/browser (race, timing, sequence) hoặc Burp/Cloudflare không khả dụng: chụp ảnh thật cửa sổ terminal bằng `scripts/shot_window.ps1` (không render/vẽ chữ); xem mục Terminal.
 
 ## Chọn loại ảnh theo bước
 
 | Bước trong Reproduce | Ảnh cần chụp | Công cụ | Chứng minh |
 |---|---|---|---|
-| Request/response chính (PoC) | Repeater: Request Raw + Response Raw (hoặc HTTP history có filter) | `burp_ui.ps1 -Action repeater/history -Search ...` | Request gửi đi + phản hồi thực tế (200/302 + dữ liệu/payload) |
+| Request/response chính (PoC) | Repeater: Request Raw + Response Raw (hoặc HTTP history có filter) | `burp_ui.ps1 -Action repeater/history -Search ...` (`references/burp-ui.md`) | Request gửi đi + phản hồi thực tế (200/302 + dữ liệu/payload) |
 | Giá trị sinh bởi script (JWT/payload/encode) | Repeater chứa đúng giá trị đã sinh (JWT trong `Authorization`, payload trong body) — **không dùng ảnh terminal** | `send_via_burp` + `burp_ui.ps1 -Action repeater -Search "<substring JWT trong Authorization hoặc x-process-id/request-id trong header>"` | Request thật với giá trị sinh ra + response tương ứng |
 | Zero-click / browser flow | Ảnh browser-use in-app browser (marker/UI) + HTTP history chuỗi request đúng thứ tự (page load → API → callback) | Browser-use IAB (`tab.screenshot()`) + `burp_ui.ps1 -Action history -Search <host/path>`; chuỗi tự chạy cần HTTP history thì dùng fallback Playwright headless qua Burp (`send_via_burp` chỉ cho request lẻ) | Chuỗi tự chạy, không cần click |
-| Lỗi giao diện / XSS / UI | Ảnh browser + khung đỏ quanh vùng chứng minh | Browser-use IAB (`tab.screenshot()` + `evidence.annotate()`); fallback Playwright `shot_element()` | Payload/field/response hiển thị hoặc thực thi trên UI |
-| Ngoại lệ terminal (race/timing/sequence hoặc Burp/Cloudflare không khả dụng) | Ảnh terminal: lệnh self-contained (curl một dòng đủ URL/header/body) + output đã capture; tối đa 1 ảnh/report, ghi rõ lý do ngoại lệ | `evidence.terminal_shot(cwd=...)` (Windows Terminal dark, không header/title, prompt `PS <cwd>> <cmd>`, `cmd` sạch, không trỏ tới `evidence/...`/`*.py`) | Hành vi không thể biểu diễn bằng một request Burp (hoặc lý do Burp không khả dụng đã ghi) |
+| Lỗi giao diện / XSS / UI | Ảnh browser + khung đỏ quanh vùng chứng minh (không chữ) | Browser-use IAB (`tab.screenshot()` + `evidence.annotate()`); fallback Playwright `shot_element()` | Payload/field/response hiển thị hoặc thực thi trên UI |
+| Ngoại lệ terminal (race/timing/sequence hoặc Burp/Cloudflare không khả dụng) | Ảnh chụp thật cửa sổ terminal (Windows Terminal/cmd/PowerShell) đang hiện lệnh self-contained (curl một dòng đủ URL/header/body) + output; tối đa 1 ảnh/report, ghi rõ lý do ngoại lệ | `scripts/shot_window.ps1 -Out <png> -TitleLike "<tên cửa sổ>"` (hoặc người dùng chụp) — không render/vẽ chữ | Hành vi không thể biểu diễn bằng một request Burp (hoặc lý do Burp không khả dụng đã ghi) |
 | OAST / exfil (XSS, SSRF, blind XSS/RCE) | Collaborator interaction mở chi tiết (timestamp, subdomain, path/query chứa dữ liệu) hoặc HTTP history request callback; manifest `kind="oast"` | Burp Collaborator → Poll now → chụp tab Collaborator; xem `references/oast-collaborator.md` | Callback có timestamp, subdomain/URL đã inject và dữ liệu exfil |
 | Dữ liệu nhạy cảm bị lộ | Response có JWT/PII (highlight) | `burp_ui.ps1 -Action repeater/history` | Impact thực tế |
 
-**Ảnh đặt ở các bước chứng minh chính**, số lượng đủ để chứng minh lỗi/impact (không đặt hạn mức cứng); ảnh không chứng minh thêm điều gì thì bỏ; không cắt ảnh chứng minh impact. Mỗi ảnh gắn với một bước trong Reproduce; không bắt buộc mỗi bước đánh số có ảnh.
+**Vị trí ảnh**: đặt ở bước chứng minh chính, số lượng đủ để chứng minh lỗi/impact (không đặt hạn mức cứng); ảnh không chứng minh thêm điều gì thì bỏ; không cắt ảnh chứng minh impact. Mỗi ảnh gắn với một bước trong Reproduce; không bắt buộc mỗi bước đánh số có ảnh; bước không ảnh phải có text evidence đủ.
+
+## Quy trình chụp theo công cụ
+
+### Browser-use (in-app browser ZCode) — ưu tiên cho UI/JS/XSS/zero-click
+- Gọi skill `browser-use:control-browser` và làm theo bootstrap của nó qua `mcp__node_repl__js`; chọn đúng in-app browser `const browser = await agent.browsers.get("iab")` (không dùng `getForUrl`/`getDefault` vì có thể trúng Chrome/Edge cá nhân của người dùng; không chọn backend `extension` trừ khi người dùng yêu cầu rõ).
+- `const tab = await browser.tabs.new(); await tab.goto(URL); await tab.playwright.waitForLoadState({ state: "domcontentloaded" });` rồi thao tác theo `domSnapshot()` (click/fill qua locator dựng từ snapshot).
+- Chụp ảnh vào `screenshots/buoc-<N>-<slug>.png`: trong cùng cell JS với `tab.screenshot()`, lưu PNG và emit ảnh:
+```js
+const fs = await import("node:fs/promises");
+const png = await tab.screenshot();
+await fs.writeFile(String.raw`C:\Users\Admin\Documents\Bug bounty\reports\<slug>\screenshots\buoc-4-xss.png`, png);
+nodeRepl.emitImage(png);
+```
+- Khung đỏ (chỉ khung, không chữ): lấy rect của element bằng `locator.evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })` rồi gọi `evidence.annotate(PNG, (x, y, w, h))` (helper sẵn có); nếu ảnh IAB có kích thước khác CSS px (DPR) thì nhân toạ độ với `image_width / window.innerWidth`.
+- Chưa đăng nhập trong IAB → đăng nhập bằng tài khoản self-owned (hoặc hỏi người dùng); không lấy phiên từ trình duyệt cá nhân của người dùng.
+- Request của IAB không đi qua Burp → request lẻ: replay qua `send_via_burp`/Repeater rồi chụp Burp như mục dưới; chuỗi zero-click (page load → API → callback): chạy bước đó bằng Fallback Playwright headless qua Burp để HTTP history ghi đúng chuỗi tự chạy — một replay thủ công không chứng minh zero-click.
+
+### Burp Suite — request/response/replay/HTTP history
+- Chi tiết thao tác (`-Search`, `-Find`, batch, lệnh mẫu, toạ độ, lỗi): `references/burp-ui.md`.
+- Điểm cốt lõi: request chính đã gửi qua Burp ở cuối Bước 1 (`send_via_burp`, lưu `evidence/stepN_*_request.txt`) → chọn đúng row bằng `-Search "<giá trị unique trong header>"`; request **idempotent** (GET, đối chứng) → `-Action repeater`; request **stateful** (POST tạo quote/cart/order...) → `-Action history` (không Re-send); Read ảnh kiểm Request+Response → manifest `kind="burp"`. Block HTTP trong report chép từ file evidence này, không gõ tay.
+- **Không Repeater "Send" cho request có side effect/state**: POST tạo quote/cart/order sẽ sinh ID mới khi re-send → số trong ảnh lệch với chuỗi đã verify. Với các bước đó dùng HTTP history (không re-send); Repeater chỉ dùng cho request idempotent (GET, đối chứng).
+- **Chốt danh sách ảnh trước khi chụp**: ~1 ảnh / bước chính (5–7 ảnh cho report thường); nhiều ảnh trong cùng bước chỉ khi mỗi ảnh chứng minh một ý khác nhau. Sau khi batch chạy, Read từng ảnh đúng 1 lần để xác nhận (đúng row, đúng anchor, không đen) + kiểm anchor bằng chữ trong `evidence/*_response.txt`; không Read lại lần 2.
+- Ảnh HTTP history dùng cho chuỗi tự chạy/đối chứng hoặc liệt kê biến thể phụ; ảnh Repeater dùng cho bước chính chứng minh lỗi.
+- OAST/exfil: dùng Burp Collaborator theo `references/oast-collaborator.md` — tạo subdomain unique, gửi payload exfil, bấm Poll now, mở interaction, chụp ảnh Collaborator có timestamp + path/query chứa dữ liệu; manifest `kind="oast"`. Fallback interactsh/webhook.site/self-host nếu chương trình cấm OAST/domain ngoài hoặc Collaborator bị chặn.
+
+### Fallback Playwright (chỉ khi IAB không dùng được hoặc bước đó bắt buộc traffic qua Burp)
+Ưu tiên `headless=True` để không bật cửa sổ trên desktop người dùng:
+```python
+import sys
+sys.path.insert(0, r"C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts")
+from burp_browser import burp_browser
+import evidence
+
+with burp_browser(profile_dir=r"C:\Users\Admin\Documents\Bug bounty\_burp_tools\profile", headless=True) as (page, ctx):
+    page.goto(URL, wait_until="domcontentloaded")
+    # thao tac: click / fill / wait...
+    evidence.shot_element(page, OUT_PNG, selector="<selector>")  # chup viewport + khung do
+```
+- Profile persistent giữ cookie/login; chưa đăng nhập → đăng nhập bằng thông tin người dùng cung cấp (hoặc hỏi). Để profile ngoài thư mục skill (chứa cookie/session, không đóng gói/share cùng skill).
+- Chưa biết selector → `page.locator(...).count()`/DOM, hoặc truyền `box={"x":..,"y":..,"width":..,"height":..}`.
+- Request của browser tự vào Burp HTTP history.
+
+### Terminal (ngoại lệ) — chụp thật, không render
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\shot_window.ps1" -Out "<REPORT_DIR>\screenshots\buoc-<N>-terminal.png" -TitleLike "Windows Terminal"
+```
+- Chỉ khi race/timing/sequence không biểu diễn được bằng một request Burp, hoặc Burp/Cloudflare không khả dụng và đã ghi rõ lý do.
+- Mở cửa sổ terminal thật, chạy lệnh self-contained (curl một dòng đủ URL/header/body; không trỏ tới `evidence/...` hay `*.py` nội bộ), sạch đúng lệnh đã chạy (không chèn chú thích kiểu `(log: stage1.log)`), để output liên quan (2-5 dòng) hiện trên màn hình, rồi chụp bằng `shot_window.ps1` (hoặc nhờ người dùng chụp). Lưu output thật vào `evidence/<name>_output.txt` nếu cần đối chiếu.
+- Ảnh là screenshot thật của cửa sổ terminal — **không** thêm thanh nhãn/chữ chú thích, **không** render lại bằng Pillow. Tối đa 1 ảnh terminal/report; bước nào Burp/browser làm được thì không dùng terminal.
+- Caption trong manifest ghi rõ lý do ngoại lệ (kèm chữ "ngoại lệ"/"exception").
+
+### Manifest
+```python
+m = evidence.Manifest(REPORT_DIR / "evidence")
+m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
+```
+- `kind`: `burp` | `browser` | `script` | `oast`; entry `kind="script"` phải ghi rõ lý do ngoại lệ trong caption (kèm chữ "ngoại lệ"/"exception").
+- **Nguồn duy nhất**: khi dùng `report_render.py` (Bước 1) thì khai ảnh trong `report_state.json` (`images[]`) — renderer tự ghi `evidence/manifest.json`; **không** gọi thêm `evidence.Manifest` cho cùng report (sẽ bị ghi đè). `evidence.Manifest` chỉ dùng cho luồng ghép tay không template.
 
 ## Đặt tên file
-- `screenshots/buoc-<N>-<slug>.png` — `N` là số bước trong Reproduce, `slug` ngắn mô tả (`burp-repeater`, `burp-history`, `browser-xss`...).
+- `screenshots/buoc-<N>-<slug>.png` — `N` là số bước trong Reproduce, `slug` ngắn mô tả (`burp-repeater`, `burp-history`, `browser-xss`, `terminal-race`...).
 - `evidence/<name>_request.txt`, `evidence/<name>_response.txt`, `evidence/<name>_output.txt`, `evidence/manifest.json`.
 
 ## Tiêu chuẩn ảnh đạt
+- **Nguyên bản**: ảnh là screenshot thật của cửa sổ/trang, giữ nguyên nội dung gốc. Không thanh nhãn/label bar, caption bar, mũi tên, chữ chú thích, watermark; không ghép ảnh rồi dán nhãn; không vẽ chữ bằng Pillow/ImageDraw (kể cả ảnh terminal). Chỉ được vẽ khung đỏ không chữ. Cần diễn giải → text bước Reproduce / `caption` manifest; cần 2 cửa sổ → 2 ảnh riêng hoặc chụp màn hình thật có cả hai.
 - **Đủ ngữ cảnh**: method + URL đầy đủ (kể cả query/path chứa payload) + HTTP status + header/dòng evidence.
 - **Đọc được**: ảnh Burp chụp ở cửa sổ maximize (kích thước thật tùy màn; máy hiện tại 1936x1048); ảnh browser đủ khung (IAB 1280x720, Playwright 1366x768); không crop mất tiêu đề/status.
 - **Đúng cửa sổ**: ảnh Burp phải là cửa sổ Burp; nếu chụp ra cửa sổ khác (foreground đổi giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại; `-Search` phải là chuỗi unique để tránh chọn nhầm row trùng.
 - **Đánh dấu**: khung đỏ quanh đúng vùng chứng minh (browser/script dùng helper tự vẽ; Burp dùng filter `-Search` để bảng chỉ còn request cần chụp).
-- **Ảnh terminal**: chỉ dùng cho ngoại lệ (race/timing/sequence hoặc Burp/Cloudflare không khả dụng), tối đa 1 ảnh/report; render kiểu Windows Terminal (Campbell dark), không có thanh tiêu đề/header hay chú thích kiểu `(log: ...)`; prompt thật `PS <cwd>> <cmd>`, lệnh self-contained (không trỏ tới `evidence/...` hay `*.py` nội bộ); caption trong manifest vẫn ghi "rendered from captured output" + lý do ngoại lệ.
+- **Ảnh terminal**: chỉ dùng cho ngoại lệ (race/timing/sequence hoặc Burp/Cloudflare không khả dụng), tối đa 1 ảnh/report; ảnh là screenshot thật của cửa sổ terminal hiển thị lệnh self-contained + output liên quan, không render/vẽ chữ; lệnh không trỏ tới `evidence/...` hay `*.py` nội bộ; caption trong manifest ghi rõ lý do ngoại lệ (kèm chữ "ngoại lệ"/"exception").
 - **Ảnh browser từ browser-use IAB**: ảnh phải chụp từ in-app browser của ZCode (khung trình duyệt thật), không mở cửa sổ Chrome/Edge cá nhân hay cửa sổ Playwright trên desktop người dùng; không dùng ảnh terminal thay cho bước chụp được bằng browser/Burp.
-- **Trung thực**: ảnh Burp/browser là screenshot thật; ảnh terminal từ `terminal_shot()` là render từ output đã capture (phải lấy từ file `_output.txt`, không gõ lại tay, caption ghi "rendered from captured output"), hoặc chụp terminal thật thay thế. Không chỉnh nội dung. Ảnh terminal cần 2-5 dòng output liên quan của bước để đủ ngữ cảnh, không chỉ 1 dòng.
+- **Trung thực**: ảnh Burp/browser/terminal là screenshot thật; không chỉnh sửa nội dung ảnh.
 - **Che dữ liệu**: token/cookie còn sống thì che phần signature (giữ prefix đủ chứng minh) trong cả ảnh lẫn `evidence/*_request.txt`/`*_response.txt`; không để lộ PII người khác ngoài mức cần thiết; không đưa mật khẩu tài khoản test vào ảnh; redact trước khi share/nộp và không attach raw evidence chứa token sống.
-- **Chú thích**: `caption` trong manifest ngắn gọn: "Bước 4: payload thực thi trong modal <tên chức năng> (khung đỏ)".
+- **Chú thích**: `caption` trong manifest ngắn gọn: "Bước 4: payload thực thi trong modal <tên chức năng> (khung đỏ)". Caption chỉ nằm trong manifest, không vẽ lên ảnh.
 
 ## Bảng kiểm trước khi nộp
 - [ ] Bước 0 đã `CONFIRMED` (có request/status/snippet); nếu `FAILED`/`BLOCKED` thì không có report
+- [ ] `REPORT.md` + `REPORT.vi.md` không còn placeholder (`[Chèn hình ảnh minh họa bước` / `[Insert screenshot for step`); mọi file ảnh được tham chiếu đều tồn tại; đúng format 4 phần; facts/số liệu/ảnh khớp nhau giữa hai bản
+- [ ] Cả hai bản có khối `**Affected APIs:**` / `**API bị ảnh hưởng:**` ngay sau `**Category:**`, trước `### Description`; mọi API trong khối khớp với request trong Reproduce
+- [ ] Không có thông tin bên lề: không số finding (`finding #`, `#15`...), `cross-check`, `supersedes`, lịch sử gộp finding hay ghi chú điều tra; Reproduce chỉ gồm các bước của đúng lỗi đang tái hiện
+- [ ] Không có numbered step/bullet `Dọn dẹp`/`Cleanup`; report không ghi "đã khôi phục trạng thái"
+- [ ] `REPORT.md` (EN) + `REPORT_PREVIEW.md` không chứa khối `Cần pentester kiểm tra trước khi nộp` / `Notes for the pentester` (khối chỉ ở `REPORT.vi.md`)
 - [ ] Có ảnh Burp cho request/response chính (thấy URL + status + evidence)
 - [ ] Burp-first gate: ảnh đặt ở bước chứng minh chính (không bắt buộc mỗi bước đánh số có ảnh; bước không ảnh có text evidence đủ); bước khai thác chính có raw HTTP request đầy đủ khớp ảnh và `evidence/*_request.txt` (method/path/header/body, trừ phần đã redact)
-- [ ] Không dùng Phụ lục/Appendix; payload chính, full URL/path, raw HTTP request chính nằm trực tiếp trong bước Reproduce (1 lần), không chép script vào report
+- [ ] Không dùng Phụ lục/Appendix; payload chính, full URL/path, raw HTTP request chính nằm trực tiếp trong bước Reproduce (1 lần), không chép script vào report; không còn bước nào chỉ ghi tên script (`python ...py`) mà thiếu nội dung
 - [ ] Text tóm tắt dấu hiệu chính; không chép full SQL error, stack trace, sha256, byte count, danh sách header đã có trong ảnh
 - [ ] Không có numbered step kiểu "Chạy script ..." / "Run the reproduction scripts"; finding HTTP mặc định có 0 ảnh `script`
-- [ ] Nếu có ảnh `script` (ngoại lệ): tối đa 1 ảnh/report, lý do ngoại lệ ghi trong caption/manifest, lệnh self-contained (không trỏ tới `evidence/...`/`*.py` nội bộ)
+- [ ] Nếu có ảnh `script` (ngoại lệ): tối đa 1 ảnh/report, caption nêu rõ lý do ngoại lệ ("ngoại lệ"/"exception"), ảnh là screenshot thật cửa sổ terminal (không render/vẽ chữ), lệnh self-contained (không trỏ tới `evidence/...`/`*.py` nội bộ)
 - [ ] Biến thể phụ không gộp vào ảnh terminal: nêu ngắn hoặc tách bước nếu cần ảnh
 - [ ] Có ảnh browser + khung đỏ cho bước UI/JS từ browser-use in-app browser (nếu finding có); không mở trình duyệt cá nhân của người dùng
 - [ ] Nếu có OAST/exfil: có ảnh Collaborator/interaction (timestamp, subdomain, dữ liệu) + manifest `kind="oast"`; dữ liệu người dùng khác chỉ chứng minh tối thiểu
-- [ ] Ảnh đặt tên theo bước, caption trong `manifest.json` khớp bước trong `REPORT.md`
-- [ ] `manifest.json` có entry cho mọi ảnh được tham chiếu (step/caption/file khớp), không entry thừa
-- [ ] Ảnh terminal ghi rõ "rendered from captured output" + lý do ngoại lệ (hoặc là screenshot terminal thật)
+- [ ] Reproduce có các bước chứng minh impact cao nhất đã verify (credential → replay → data → takeover); Impact chỉ nêu điều đã chứng minh; nếu có thay đổi trạng thái thì đã khôi phục và xác nhận khôi phục (nội bộ, không ghi vào report)
+- [ ] Ảnh đặt tên theo bước, caption trong `manifest.json` khớp bước trong `REPORT.md`; `manifest.json` có entry cho mọi ảnh được tham chiếu (step/caption/file khớp), không entry thừa
+- [ ] Không có thanh nhãn/chữ chú thích/mũi tên/watermark trên ảnh; chỉ khung đỏ không chữ; ảnh terminal là screenshot thật (không render/vẽ chữ)
 - [ ] Đã Read từng ảnh 1 lần sau khi chụp (ảnh chụp lại/sửa thì Read lại), không ảnh nào đen/trống/cắt mất nội dung; nội dung ảnh khớp số liệu trong text
 - [ ] Ảnh Burp là đúng cửa sổ Burp (không phải cửa sổ khác); request trong ảnh đúng cái cần chụp
-- [ ] `REPORT.md` không còn placeholder `[Chèn hình ảnh minh họa bước ...]` / `[Insert screenshot for step ...]`
 - [ ] Đã tạo `REPORT_PREVIEW.md` + `REPORT_PREVIEW.html` và `REPORT_PREVIEW.vi.md` + `REPORT_PREVIEW.vi.html` (khi report có ảnh)

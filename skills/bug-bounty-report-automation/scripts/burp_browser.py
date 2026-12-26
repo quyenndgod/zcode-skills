@@ -4,7 +4,7 @@ Dung trong script Python chay bang Bash cua ZCode:
     import sys; sys.path.insert(0, r"C:\\Users\\Admin\\.zcode\\skills\\bug-bounty-report-automation\\scripts")
     from burp_browser import burp_browser
 
-    with burp_browser(profile_dir=r"C:\\Users\\Admin\\Documents\\Bug_bounty\\_burp_tools\\profile") as (page, ctx):
+    with burp_browser(profile_dir=r"C:\\Users\\Admin\\Documents\\Bug bounty\\_burp_tools\\profile") as (page, ctx):
         page.goto("https://target.example/", wait_until="domcontentloaded")
         page.wait_for_timeout(15000)   # dung lau de nguoi dung xem/chup Burp
 

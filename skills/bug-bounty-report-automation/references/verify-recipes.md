@@ -5,8 +5,7 @@ Mục tiêu: chứng minh lỗi **còn tồn tại** bằng ít request nhất, 
 ## Nguyên tắc chung
 - Dùng payload marker ngắn, an toàn trước (`window.__xss=1`, `document.title='XSS'`); chỉ dùng payload đầy đủ (lấy JWT/PII) khi cần chứng minh impact.
 - **XSS: CONFIRMED = marker JS thực thi trong browser** (browser-use IAB, kiểm `window.__xss`/title) — reflection thô nguyên văn chỉ là candidate; nếu chưa chạy được browser thì cần context HTML + CSP cho phép + xác nhận thực thi ở Bước 0b.
-- **Bước 0 chỉ cần verdict:** ưu tiên curl/requests trực tiếp (nhanh, tiết kiệm token), không bắt buộc qua Burp; có thể dùng `evidence.send_via_burp(...)` nếu tiện hoặc script ngắn để kiểm nhiều biến thể. Khi chuyển sang viết report, các request chính (1-3 bước) được gửi qua Burp (`send_via_burp`) ở cuối Bước 1 để lưu `evidence/stepN_*_request.txt` + lên HTTP history, rồi chụp ảnh Repeater/HTTP history ở Bước 2; report dùng request và ID từ chính lần Burp này (stateful chain: xem SKILL Bước 0b), không lấy stdout của script. Verify-only dừng ở curl, không cần Burp.
-- Verify chain có thể dùng curl/script; khi làm report, các request chính (1-3 bước) được gửi riêng qua Burp (`send_via_burp`, tên `stepN_<slug>`) để lấy evidence + ảnh cho bước cần ảnh; không gom nhiều request vào một script rồi lấy stdout làm bằng chứng report. Script chỉ dùng để sinh giá trị (JWT/token/payload/URL).
+- **Bước 0 chỉ cần verdict:** ưu tiên curl/requests trực tiếp (nhanh, tiết kiệm token), không bắt buộc qua Burp; có thể dùng `evidence.send_via_burp(...)` nếu tiện hoặc script ngắn để kiểm nhiều biến thể; verify-only dừng ở curl. Luật Burp-first khi làm report (gửi request chính qua Burp ở cuối Bước 1, lấy request/ID từ chính lần gửi Burp, không lấy stdout script): xem SKILL "Luật cứng" + Bước 0b/Bước 1.
 - Cần JS/UI → ưu tiên browser-use in-app browser (skill `browser-use:control-browser`, `mcp__node_repl__js`; kiểm marker JS bằng `evaluate`, trạng thái DOM/UI bằng `domSnapshot()`). Fallback Playwright headless qua `burp_browser` + `page.evaluate` khi IAB không khả dụng hoặc cần HTTP history ghi chuỗi tự chạy; không mở Chrome/Edge cá nhân của người dùng.
 - Ghi facts: method, URL, headers chính, payload, status, độ dài, snippet khớp, timestamp, account/member, file `evidence/stepN_*_request.txt`/`*_response.txt` tương ứng.
 - Exfil/OAST: dùng Burp Collaborator theo `references/oast-collaborator.md` (fallback interactsh/webhook.site/self-host nếu chương trình cấm OAST/domain ngoài hoặc Collaborator bị chặn); dữ liệu từ tài khoản test của mình được exfil thoải mái, dữ liệu người dùng khác chỉ chứng minh tối thiểu; callback = bằng chứng exfil, replay token = bằng chứng impact.
@@ -47,3 +46,17 @@ evidence_snippet: <a href="/<path>/...?<param>="><img src=x onerror=window.__xss
 account: <member/role>
 note: ...
 ```
+
+## Chain impact cao nhất (Bước 0b)
+Sau khi `CONFIRMED` tối thiểu, đọc lại Impact mà finding mô tả rồi tái hiện **chain cao nhất** có thể chứng minh an toàn trên tài khoản self-owned (throwaway), ví dụ theo thứ tự tăng dần:
+- XSS → đọc credential (JWT/token trả trong response).
+  - Nếu impact là đánh cắp token: chứng minh exfil tới listener attacker kiểm soát (Burp Collaborator; fallback interactsh/webhook.site/self-host — xem `references/oast-collaborator.md`) trước khi replay, lưu callback làm bằng chứng (`kind: oast`); nếu chỉ claim đọc trong browser là đủ thì ghi rõ local read là đủ.
+  - Replay chỉ với token/credential lấy được (header/cookie tùy target) từ client độc lập (khác UA, không cookie trình duyệt).
+- Replay → đọc dữ liệu nhạy cảm (hồ sơ/PII, voucher code, đơn hàng...).
+- Nếu được → thử ghi (PATCH field) → chiếm quyền: đổi email sang hộp thư attacker kiểm soát (Guerrilla Mail/webhook inbox) → gọi chức năng forgot-password của target → mở reset link → gọi endpoint đặt mật khẩu mới → login bằng email + mật khẩu mới → xác nhận định danh nạn nhân (vd `member_unique`).
+
+Ghi facts từng bước (request, status, response snippet, member, thời điểm) để đưa vào Impact + Reproduce; bước verify/khám phá chain có thể dùng curl/requests/script. Khi làm report, các request chính (1-3 bước) gửi qua Burp (`send_via_burp`, `evidence/stepN_<slug>_request.txt`) ở cuối Bước 1 để lấy evidence, rồi chụp ảnh Repeater/HTTP history ở Bước 2; không lấy stdout của một script chạy nhiều request làm bằng chứng report. Script chỉ dùng để sinh giá trị (JWT/token/payload/URL).
+- **Chain stateful (POST tạo quote/cart/order...)**: nếu replay request chính qua Burp sinh ID/state mới thì dùng chính ID/state của lần Burp đó — cập nhật `report_state.json` và chạy lại các bước sau — không trộn ID của lần verify curl với ID trong ảnh Burp; chuỗi zero-click/stateful có thể chạy bằng Fallback Playwright qua Burp để HTTP history ghi đúng chuỗi tự chạy.
+- **Khôi phục trạng thái**: thay đổi trạng thái chỉ trên tài khoản throwaway tự sở hữu; mọi thay đổi (kể cả chain dở dang/lỗi giữa chừng) phải khôi phục nguyên trạng (email, mật khẩu) rồi kiểm tra lại login/session xác nhận đã khôi phục trước khi kết thúc. Đây là bước nội bộ — không ghi vào report; chưa khôi phục được thì báo người dùng trong câu trả lời cuối.
+- Chain bị chặn một phần → ghi rõ đã chứng minh tới đâu, không suy diễn phần chưa chạy; không tuyên bố "chiếm quyền" nếu chưa login được bằng credential mới.
+- Nếu finding chỉ là lỗi đọc/hiển thị không có chain leo thang: impact cao nhất = dữ liệu nhạy cảm đọc được bằng credential replay (kèm số lượng/loại dữ liệu thực tế).

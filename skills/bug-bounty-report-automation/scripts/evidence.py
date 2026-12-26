@@ -4,10 +4,12 @@ Cac ham chinh:
   send_via_burp()        - gui request qua Burp proxy 127.0.0.1:8080, luu raw request/response
   read_http_request()    - doc raw request da luu (evidence/*_request.txt) de dan vao report
   format_http_request()  - tao block raw HTTP/1.1 request tu method/url/headers/body
-  annotate()             - ve khung do (hoac nhieu khung) len anh PNG
+  annotate()             - ve khung do (hoac nhieu khung) len anh PNG (chi khung, khong ve chu)
   shot_element()         - chup viewport Playwright + khung do quanh element (selector hoac box)
-  terminal_shot()        - render anh terminal kieu Windows Terminal (cmd + output that) bang Pillow
   Manifest               - quan ly manifest.json: buoc -> file anh -> caption
+
+Anh evidence phai la screenshot that nguyen ban (khong ve/them chu len anh); anh terminal
+chup that cua so terminal bang scripts/shot_window.ps1, khong render bang Pillow.
 
 Dung nhanh:
     import sys; sys.path.insert(0, r"C:\\Users\\Admin\\.zcode\\skills\\bug-bounty-report-automation\\scripts")
@@ -22,7 +24,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import requests
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 BURP_PROXY = "http://127.0.0.1:8080"
@@ -197,120 +199,6 @@ def shot_element(
         h = bb["height"] + 2 * padding
         annotate(out_png, (x, y, w, h), out_png, color=color, width=width)
     return bb
-
-
-# --------------------------------------------------------------------------- #
-# Anh terminal tu output that cua script
-# --------------------------------------------------------------------------- #
-# Theme Windows Terminal - Campbell (dark, mac dinh tren Windows 11)
-TERM_BG = (12, 12, 12)        # #0C0C0C
-TERM_FG = (204, 204, 204)     # #CCCCCC
-TERM_CMD = (249, 241, 165)    # #F9F1A5
-
-
-def _font(size: int, bold: bool = False):
-    candidates = [
-        r"C:\Windows\Fonts\consolab.ttf" if bold else r"C:\Windows\Fonts\consola.ttf",
-        r"C:\Windows\Fonts\cour.ttf",
-    ]
-    for c in candidates:
-        if Path(c).exists():
-            try:
-                return ImageFont.truetype(c, size)
-            except Exception:
-                pass
-    return ImageFont.load_default()
-
-
-def _wrap(line: str, max_chars: int):
-    if len(line) <= max_chars:
-        return [line]
-    return [line[i : i + max_chars] for i in range(0, len(line), max_chars)]
-
-
-def _wrap_segments(segments, max_chars: int):
-    """Cat list (text, color) thanh cac dong toi da max_chars ky tu, giu mau tung ky tu."""
-    rows: list[list[tuple[str, tuple]]] = []
-    cur: list[tuple[str, tuple]] = []
-    for text, color in segments:
-        for ch in text:
-            if len(cur) >= max_chars:
-                rows.append(cur)
-                cur = []
-            cur.append((ch, color))
-    if cur:
-        rows.append(cur)
-    return rows
-
-
-def _draw_chars(draw, chars, x, y, font):
-    """Ve mot dong (list (char, color)) theo tung nhom mau lien nhau."""
-    i = 0
-    while i < len(chars):
-        color = chars[i][1]
-        j = i
-        while j < len(chars) and chars[j][1] == color:
-            j += 1
-        text = "".join(ch for ch, _ in chars[i:j])
-        draw.text((x, y), text, font=font, fill=color)
-        x += font.getlength(text)
-        i = j
-
-
-def terminal_shot(
-    cmd: str,
-    output_text: str,
-    out_png: str | Path,
-    cwd: str | None = None,
-    width: int = 1200,
-    font_size: int = 15,
-    max_lines: int = 80,
-    title: str | None = None,
-):
-    """Render anh terminal kieu Windows Terminal (Campbell dark) tu lenh + output that.
-
-    output_text phai lay tu stdout da capture va luu file (khong go tay);
-    day la anh render, khong phai screenshot terminal -> caption ghi ro.
-
-    - Khong ve thanh tieu de/header; anh bat dau bang dong prompt that
-      ``PS <cwd>> <cmd>`` (ten lenh mau vang nhat, phan con lai mau chu) roi den output.
-    - ``title`` bi bo qua (giu lai chi de caller cu khong bi loi).
-    """
-    out_png = Path(out_png)
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-    font = _font(font_size)
-    line_h = int(font_size * 1.45)
-    pad = 18
-    cwd = cwd or str(Path.home())
-    char_w = font.getlength("M") or font_size * 0.6
-    max_chars = max(40, int((width - 2 * pad) / char_w))
-
-    prompt = f"PS {cwd}> "
-    cmd_name, sep, cmd_rest = cmd.partition(" ")
-    segments = [(prompt, TERM_FG), (cmd_name, TERM_CMD)]
-    if sep:
-        segments.append((sep + cmd_rest, TERM_FG))
-    prompt_rows = _wrap_segments(segments, max_chars)
-
-    out_lines = output_text.replace("\r\n", "\n").split("\n")
-    if len(out_lines) > max_lines:
-        out_lines = out_lines[:max_lines] + ["..."]
-    out_rows = []
-    for l in out_lines:
-        out_rows.extend(_wrap(l, max_chars))
-
-    height = pad * 2 + (len(prompt_rows) + len(out_rows)) * line_h + 6
-    img = Image.new("RGB", (width, height), TERM_BG)
-    d = ImageDraw.Draw(img)
-    y = pad
-    for row in prompt_rows:
-        _draw_chars(d, row, pad, y, font)
-        y += line_h
-    for text in out_rows:
-        d.text((pad, y), text, font=font, fill=TERM_FG)
-        y += line_h
-    img.save(out_png)
-    return out_png
 
 
 # --------------------------------------------------------------------------- #
