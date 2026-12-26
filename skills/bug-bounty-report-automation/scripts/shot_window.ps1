@@ -4,6 +4,7 @@
 #
 # Dung:
 #   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -ProcessName "WindowsTerminal"
+#   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -ProcessName "BurpSuite"   # full-res sau khi CUA chon dung request
 #   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -TitleLike "PowerShell"
 #   powershell -ExecutionPolicy Bypass -File shot_window.ps1 -Out "<file.png>" -Hwnd 123456
 #

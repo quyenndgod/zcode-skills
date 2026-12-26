@@ -20,8 +20,9 @@ param(
 # Hai profile toa do: man 1936x1048 (do tren man hien tai) va 1366x768.
 # -Action batch -PlanFile plan.json: chay nhieu anh trong 1 lan (moi task: filter,row,find,pane,out).
 # -Find "text" [-Pane response|request]: dung o Search cua message viewer de Burp tu cuon toi dong evidence.
-#   Luu y: filter HTTP history chi tim URL/host/header (KHONG tim body) -> dat mot header unique
-#   (vd x-process-id / request-id) cho moi request va loc bang gia tri do.
+#   Luu y (Burp 2026.7.3): o Search HTTP history chi khop URL/path (KHONG khop header/body) ->
+#   dat URL/path substring unique (vd path + tham so dac trung) de loc con dung row; verify lai
+#   request trong anh (method/path/x-request-id) truoc khi nhan.
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -55,14 +56,15 @@ public class BurpWin {
 
 # --- Hai bo toa do (tuong doi theo cua so Burp maximize) ---
 $Profiles = @{
-  "1936x1048" = @{ ProxyTabX=187; ProxyTabY=54; HttpHistoryX=120; HttpHistoryY=91; RowX=600; RowY=172; RowStep=19; SendX=48; SendY=141; RepeaterTabX=300; RepeaterTabY=55; ViewerBottom=68 }
+  # 1936x1048: SearchBoxY=132, RowY=190 (do lai tren Burp 2026.7.3: o Search y~120-144; header ban y~153-179; row dau bat dau ~180)
+  "1936x1048" = @{ ProxyTabX=187; ProxyTabY=54; HttpHistoryX=120; HttpHistoryY=91; RowX=600; RowY=190; RowStep=19; SendX=48; SendY=141; RepeaterTabX=300; RepeaterTabY=55; ViewerBottom=68 }
   "1366x768"  = @{ ProxyTabX=212; ProxyTabY=56; HttpHistoryX=118; HttpHistoryY=128; RowX=300; RowY=207; RowStep=19; SendX=48; SendY=180; RepeaterTabX=378; RepeaterTabY=56; ViewerBottom=68 }
 }
 
 function Get-Profile([int]$w, [int]$ht) {
   if ($w -ge 1700) { $p = $Profiles["1936x1048"] } else { $p = $Profiles["1366x768"] }
   $p["SearchBoxX"] = $w - 265      # o Search goc phai tren cua HTTP history
-  $p["SearchBoxY"] = if ($w -ge 1700) { 118 } else { 160 }
+  $p["SearchBoxY"] = if ($w -ge 1700) { 132 } else { 160 }
   # o Search duoi cung cua Request/Response viewer: do tren anh 1936x1048 (buoc-4-burp-history-sql.png)
   # tam o Search y=980 -> cach day 68px; truoc day -35 roi vao hang tab "Event log / All issues".
   # Neu layout/DPI khac: chinh ViewerBottom cua profile tuong ung.

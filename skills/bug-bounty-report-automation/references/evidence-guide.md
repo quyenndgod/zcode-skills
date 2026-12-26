@@ -8,20 +8,20 @@
 Ảnh PoC phải trông như người dùng thật thực hiện — ưu tiên ảnh browser/Burp thật, không thay bằng ảnh terminal:
 
 1. **Browser-use (in-app browser ZCode)** — UI/JS/XSS/zero-click: `tab.screenshot()` qua `mcp__node_repl__js` (skill `browser-use:control-browser`, `agent.browsers.get("iab")`), khung đỏ bằng `evidence.annotate()` (chỉ khung, không chữ).
-2. **Burp Suite** — các bước cần ảnh request/response/replay/HTTP history: `burp_ui.ps1 -Action repeater/history/shot` (Repeater cho bước chính idempotent; HTTP history cho bước stateful/chuỗi/đối chứng/biến thể phụ). Chi tiết thao tác: `references/burp-ui.md`. **Bước 0 verify chỉ cần verdict: ưu tiên curl/requests trực tiếp, không bắt buộc qua Burp.**
+2. **Burp Suite** — các bước cần ảnh request/response/replay/HTTP history: ưu tiên **Computer Use** (plugin `computer-use`) điều hướng đúng request rồi chụp full-res bằng `shot_window.ps1 -ProcessName BurpSuite`; fallback/batch `burp_ui.ps1 -Action repeater/history/shot` (Repeater cho bước chính idempotent; HTTP history cho bước stateful/chuỗi/đối chứng/biến thể phụ). Chi tiết thao tác: `references/burp-ui.md`. **Bước 0 verify chỉ cần verdict: ưu tiên curl/requests trực tiếp, không bắt buộc qua Burp.**
 3. **Terminal** — chỉ là ngoại lệ khi thật sự không thể biểu diễn bằng request Burp/browser (race, timing, sequence) hoặc Burp/Cloudflare không khả dụng: chụp ảnh thật cửa sổ terminal bằng `scripts/shot_window.ps1` (không render/vẽ chữ); xem mục Terminal.
 
 ## Chọn loại ảnh theo bước
 
 | Bước trong Reproduce | Ảnh cần chụp | Công cụ | Chứng minh |
 |---|---|---|---|
-| Request/response chính (PoC) | Repeater: Request Raw + Response Raw (hoặc HTTP history có filter) | `burp_ui.ps1 -Action repeater/history -Search ...` (`references/burp-ui.md`) | Request gửi đi + phản hồi thực tế (200/302 + dữ liệu/payload) |
-| Giá trị sinh bởi script (JWT/payload/encode) | Repeater chứa đúng giá trị đã sinh (JWT trong `Authorization`, payload trong body) — **không dùng ảnh terminal** | `send_via_burp` + `burp_ui.ps1 -Action repeater -Search "<substring JWT trong Authorization hoặc x-process-id/request-id trong header>"` | Request thật với giá trị sinh ra + response tương ứng |
-| Zero-click / browser flow | Ảnh browser-use in-app browser (marker/UI) + HTTP history chuỗi request đúng thứ tự (page load → API → callback) | Browser-use IAB (`tab.screenshot()`) + `burp_ui.ps1 -Action history -Search <host/path>`; chuỗi tự chạy cần HTTP history thì dùng fallback Playwright headless qua Burp (`send_via_burp` chỉ cho request lẻ) | Chuỗi tự chạy, không cần click |
+| Request/response chính (PoC) | Repeater: Request Raw + Response Raw (hoặc HTTP history có filter) | CUA + `shot_window.ps1 -ProcessName BurpSuite` (full-res) hoặc `burp_ui.ps1 -Action repeater/history -Search "<URL/path substring>"` (`references/burp-ui.md`) | Request gửi đi + phản hồi thực tế (200/302 + dữ liệu/payload) |
+| Giá trị sinh bởi script (JWT/payload/encode) | Repeater chứa đúng giá trị đã sinh (JWT trong `Authorization`, payload trong body) — **không dùng ảnh terminal** | `send_via_burp` + CUA / `burp_ui.ps1 -Action repeater -Search "<URL/path substring unique>"` | Request thật với giá trị sinh ra + response tương ứng |
+| Zero-click / browser flow | Ảnh browser-use in-app browser (marker/UI) + HTTP history chuỗi request đúng thứ tự (page load → API → callback) | Browser-use IAB (`tab.screenshot()`) + CUA / `burp_ui.ps1 -Action history -Search <URL/path substring>`; chuỗi tự chạy cần HTTP history thì dùng fallback Playwright headless qua Burp (`send_via_burp` chỉ cho request lẻ) | Chuỗi tự chạy, không cần click |
 | Lỗi giao diện / XSS / UI | Ảnh browser + khung đỏ quanh vùng chứng minh (không chữ) | Browser-use IAB (`tab.screenshot()` + `evidence.annotate()`); fallback Playwright `shot_element()` | Payload/field/response hiển thị hoặc thực thi trên UI |
 | Ngoại lệ terminal (race/timing/sequence hoặc Burp/Cloudflare không khả dụng) | Ảnh chụp thật cửa sổ terminal (Windows Terminal/cmd/PowerShell) đang hiện lệnh self-contained (curl một dòng đủ URL/header/body) + output; tối đa 1 ảnh/report, ghi rõ lý do ngoại lệ | `scripts/shot_window.ps1 -Out <png> -ProcessName WindowsTerminal` (hoặc `-TitleLike "PowerShell"` / `-Hwnd`; người dùng chụp) — không render/vẽ chữ | Hành vi không thể biểu diễn bằng một request Burp (hoặc lý do Burp không khả dụng đã ghi) |
 | OAST / exfil (XSS, SSRF, blind XSS/RCE) | Collaborator interaction mở chi tiết (timestamp, subdomain, path/query chứa dữ liệu) hoặc HTTP history request callback; manifest `kind="oast"` | Burp Collaborator → Poll now → chụp tab Collaborator; xem `references/oast-collaborator.md` | Callback có timestamp, subdomain/URL đã inject và dữ liệu exfil |
-| Dữ liệu nhạy cảm bị lộ | Response có JWT/PII (highlight) | `burp_ui.ps1 -Action repeater/history` | Impact thực tế |
+| Dữ liệu nhạy cảm bị lộ | Response có JWT/PII (highlight) | CUA + `shot_window.ps1 -ProcessName BurpSuite` hoặc `burp_ui.ps1 -Action repeater/history` | Impact thực tế |
 
 **Vị trí ảnh**: đặt ở bước chứng minh chính, số lượng đủ để chứng minh lỗi/impact (không đặt hạn mức cứng); ảnh không chứng minh thêm điều gì thì bỏ; không cắt ảnh chứng minh impact. Mỗi ảnh gắn với một bước trong Reproduce; không bắt buộc mỗi bước đánh số có ảnh; bước không ảnh phải có text evidence đủ.
 
@@ -42,8 +42,10 @@ nodeRepl.emitImage(png);
 - Request của IAB không đi qua Burp → request lẻ: replay qua `send_via_burp`/Repeater rồi chụp Burp như mục dưới; chuỗi zero-click (page load → API → callback): chạy bước đó bằng Fallback Playwright headless qua Burp để HTTP history ghi đúng chuỗi tự chạy — một replay thủ công không chứng minh zero-click.
 
 ### Burp Suite — request/response/replay/HTTP history
-- Chi tiết thao tác (`-Search`, `-Find`, batch, lệnh mẫu, toạ độ, lỗi): `references/burp-ui.md`.
-- Điểm cốt lõi: request chính đã gửi qua Burp ở cuối Bước 1 (`send_via_burp`, lưu `evidence/stepN_*_request.txt`) → chọn đúng row bằng `-Search "<giá trị unique trong header>"`; request **idempotent** (GET, đối chứng) → `-Action repeater`; request **stateful** (POST tạo quote/cart/order...) → `-Action history` (không Re-send); Read ảnh kiểm Request+Response → manifest `kind="burp"`. Block HTTP trong report chép từ file evidence này, không gõ tay.
+- Chi tiết thao tác (CUA, `burp_ui.ps1`, filter URL-only, `-Find`, batch, toạ độ, lỗi): `references/burp-ui.md`.
+- Ưu tiên **Computer Use** (plugin `computer-use`) để điều hướng đúng request (Proxy → HTTP history → URL filter → row → response Search) rồi chụp full-res 1936x1048 bằng `shot_window.ps1 -ProcessName BurpSuite -Out <png>`; `burp_ui.ps1` (đã chỉnh toạ độ 1936x1048) là fallback/batch khi CUA không có (session chưa reload sau khi bật plugin) hoặc cần chụp nhiều ảnh một lần.
+- Điểm cốt lõi: request chính đã gửi qua Burp ở cuối Bước 1 (`send_via_burp`, lưu `evidence/stepN_*_request.txt`) → chọn đúng row bằng `-Search "<URL/path substring unique>"` (ô Search HTTP history **chỉ khớp URL/path** — không khớp header/body) hoặc CUA; request **idempotent** (GET, đối chứng) → `-Action repeater`; request **stateful** (POST tạo quote/cart/order...) → `-Action history` (không Re-send); Read ảnh kiểm Request+Response → manifest `kind="burp"`. Block HTTP trong report chép từ file evidence này, không gõ tay.
+- **Verify ảnh Burp bắt buộc**: Read ảnh và đối chiếu đúng request — method, path, `x-request-id`/header đặc trưng, status, anchor — khớp `evidence/*_request.txt`; ảnh "trông ổn" (có 200, có highlight) nhưng sai request thì chụp lại (CUA hoặc chỉnh toạ độ), không nhận.
 - **Không Repeater "Send" cho request có side effect/state**: POST tạo quote/cart/order sẽ sinh ID mới khi re-send → số trong ảnh lệch với chuỗi đã verify. Với các bước đó dùng HTTP history (không re-send); Repeater chỉ dùng cho request idempotent (GET, đối chứng).
 - **Chốt danh sách ảnh trước khi chụp**: ~1 ảnh / bước chính (5–7 ảnh cho report thường); nhiều ảnh trong cùng bước chỉ khi mỗi ảnh chứng minh một ý khác nhau. Sau khi batch chạy, Read từng ảnh đúng 1 lần để xác nhận (đúng row, đúng anchor, không đen) + kiểm anchor bằng chữ trong `evidence/*_response.txt`; không Read lại lần 2.
 - Ảnh HTTP history dùng cho chuỗi tự chạy/đối chứng hoặc liệt kê biến thể phụ; ảnh Repeater dùng cho bước chính chứng minh lỗi.
@@ -91,9 +93,9 @@ m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 ## Tiêu chuẩn ảnh đạt
 - **Nguyên bản**: ảnh là screenshot thật của cửa sổ/trang, giữ nguyên nội dung gốc. Không thanh nhãn/label bar, caption bar, mũi tên, chữ chú thích, watermark; không ghép ảnh rồi dán nhãn; không vẽ chữ bằng Pillow/ImageDraw (kể cả ảnh terminal). Chỉ được vẽ khung đỏ không chữ. Cần diễn giải → text bước Reproduce / `caption` manifest; cần 2 cửa sổ → 2 ảnh riêng hoặc chụp màn hình thật có cả hai.
 - **Đủ ngữ cảnh**: method + URL đầy đủ (kể cả query/path chứa payload) + HTTP status + header/dòng evidence.
-- **Đọc được**: ảnh Burp chụp ở cửa sổ maximize (kích thước thật tùy màn; máy hiện tại 1936x1048); ảnh browser đủ khung (IAB 1280x720, Playwright 1366x768); không crop mất tiêu đề/status.
-- **Đúng cửa sổ**: ảnh Burp phải là cửa sổ Burp; nếu chụp ra cửa sổ khác (foreground đổi giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại; `-Search` phải là chuỗi unique để tránh chọn nhầm row trùng.
-- **Đánh dấu**: khung đỏ quanh đúng vùng chứng minh (browser/script dùng helper tự vẽ; Burp dùng filter `-Search` để bảng chỉ còn request cần chụp).
+- **Đọc được**: ảnh Burp chụp ở cửa sổ maximize (kích thước thật tùy màn; máy hiện tại 1936x1048); ảnh CUA là JPEG 1280x688 (DPI 150%) — đọc được nhưng nếu cần nét 1936x1048 thì sau khi CUA chọn đúng request, chụp lại bằng `shot_window.ps1 -ProcessName BurpSuite`; ảnh browser đủ khung (IAB 1280x720, Playwright 1366x768); không crop mất tiêu đề/status.
+- **Đúng cửa sổ**: ảnh Burp phải là cửa sổ Burp; nếu chụp ra cửa sổ khác (foreground đổi giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại; `-Search` phải là URL/path substring unique (ô Search HTTP history chỉ khớp URL/path) để tránh chọn nhầm row trùng.
+- **Đánh dấu**: khung đỏ quanh đúng vùng chứng minh (browser/script dùng helper tự vẽ; Burp dùng filter `-Search` theo URL/path để bảng chỉ còn request cần chụp).
 - **Ảnh terminal**: chỉ dùng cho ngoại lệ (race/timing/sequence hoặc Burp/Cloudflare không khả dụng), tối đa 1 ảnh/report; ảnh là screenshot thật của cửa sổ terminal hiển thị lệnh self-contained + output liên quan, không render/vẽ chữ; lệnh không trỏ tới `evidence/...` hay `*.py` nội bộ; caption trong manifest ghi rõ lý do ngoại lệ (kèm chữ "ngoại lệ"/"exception").
 - **Ảnh browser từ browser-use IAB**: ảnh phải chụp từ in-app browser của ZCode (khung trình duyệt thật), không mở cửa sổ Chrome/Edge cá nhân hay cửa sổ Playwright trên desktop người dùng; không dùng ảnh terminal thay cho bước chụp được bằng browser/Burp.
 - **Trung thực**: ảnh Burp/browser/terminal là screenshot thật; không chỉnh sửa nội dung ảnh.
@@ -108,6 +110,7 @@ m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 - [ ] Không có bước/bullet/heading `Dọn dẹp`/`Cleanup`; report không ghi "đã khôi phục trạng thái"
 - [ ] `REPORT.md` (EN) + `REPORT_PREVIEW.md` không chứa khối `Cần pentester kiểm tra trước khi nộp` / `Notes for the pentester` (khối chỉ ở `REPORT.vi.md`)
 - [ ] Có ảnh Burp cho request/response chính (thấy URL + status + evidence)
+- [ ] Ảnh Burp được verify đúng request: method, path, `x-request-id`/header đặc trưng, status, anchor khớp `evidence/*_request.txt` (không chỉ kiểm tra "thấy 200")
 - [ ] Burp-first gate: ảnh đặt ở bước chứng minh chính (không bắt buộc mỗi bước đánh số có ảnh; bước không ảnh có text evidence đủ); bước khai thác chính có raw HTTP request đầy đủ khớp ảnh và `evidence/*_request.txt` (method/path/header/body, trừ phần đã redact)
 - [ ] Không dùng Phụ lục/Appendix; payload chính, full URL/path, raw HTTP request chính nằm trực tiếp trong bước Reproduce (1 lần), không chép script vào report; không còn bước nào chỉ ghi tên script (`python ...py`) mà thiếu nội dung
 - [ ] Text tóm tắt dấu hiệu chính; không chép full SQL error, stack trace, sha256, byte count, danh sách header đã có trong ảnh
@@ -120,5 +123,5 @@ m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 - [ ] Ảnh đặt tên theo bước, caption trong `manifest.json` khớp bước trong `REPORT.md`; `manifest.json` có entry cho mọi ảnh được tham chiếu (step/caption/file khớp), không entry thừa
 - [ ] Không có thanh nhãn/chữ chú thích/mũi tên/watermark trên ảnh; chỉ khung đỏ không chữ; ảnh terminal là screenshot thật (không render/vẽ chữ)
 - [ ] Đã Read từng ảnh 1 lần sau khi chụp (ảnh chụp lại/sửa thì Read lại), không ảnh nào đen/trống/cắt mất nội dung; nội dung ảnh khớp số liệu trong text
-- [ ] Ảnh Burp là đúng cửa sổ Burp (không phải cửa sổ khác); request trong ảnh đúng cái cần chụp
+- [ ] Ảnh Burp là đúng cửa sổ Burp (không phải cửa sổ khác); request trong ảnh đúng cái cần chụp; nếu ảnh CUA 1280x688 thì chữ vẫn đọc rõ (hoặc chụp lại full-res bằng `shot_window.ps1`)
 - [ ] Đã tạo `REPORT_PREVIEW.md` + `REPORT_PREVIEW.html` và `REPORT_PREVIEW.vi.md` + `REPORT_PREVIEW.vi.html` (khi report có ảnh)

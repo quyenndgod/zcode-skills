@@ -46,11 +46,11 @@ Lớp tự động hoá quanh skill `security-report-writer` theo thứ tự **V
 ## Scripts (trong `scripts/` cạnh file này)
 | File | Tác dụng |
 |---|---|
-| `burp_ui.ps1` | Điều khiển cửa sổ Burp + chụp ảnh: `ensure`, `focus`, `history`, `repeater`, `batch`, `wheel`, `shot`, `click`, `rclick`; `-Search` (filter HTTP history: chỉ URL/host/header, KHÔNG tìm body), `-RowIndex`, `-Find "<anchor>"` + `-Pane request|response`, `-PlanFile` cho `batch`. Tự chọn profile toạ độ theo bề rộng cửa sổ (1366x768 / 1936x1048). Chi tiết thao tác: `references/burp-ui.md`. |
+| `burp_ui.ps1` | Điều khiển cửa sổ Burp + chụp ảnh (fallback/batch): `ensure`, `focus`, `history`, `repeater`, `batch`, `wheel`, `shot`, `click`, `rclick`; `-Search` (ô Search HTTP history **chỉ khớp URL/path** — không khớp header/body), `-RowIndex`, `-Find "<anchor>"` + `-Pane request|response`, `-PlanFile` cho `batch`. Profile toạ độ 1936x1048 đã chỉnh cho Burp 2026.7.3; 1366x768 chưa calibrate lại. Chi tiết + quy trình CUA: `references/burp-ui.md`. |
 | `report_render.py` | Render `REPORT.md` / `REPORT.vi.md` từ `REPORT.tpl.md` / `REPORT.vi.tpl.md` + `report_state.json` (vars, http block từ evidence kèm redact, images) → tự dựng `evidence/manifest.json`, preview `.md`/`.html`, và check placeholder/ảnh thiếu, Phụ lục, Affected APIs, manifest coverage, bước Dọn dẹp/Cleanup, khối pentester ở bản EN, Burp-first gate. Lệnh: `python report_render.py <REPORT_DIR>`. |
 | `burp_browser.py` | Fallback khi không dùng được browser-use IAB: Playwright Chromium đi qua Burp `127.0.0.1:8080`; `burp_browser(profile_dir=...)` giữ cookie/login |
 | `evidence.py` | `send_via_burp()` (body dict/list tự serialize JSON + thêm `content-type` nếu thiếu; raw request lưu từ PreparedRequest nên khớp HTTP history), `read_http_request()` (đọc `evidence/*_request.txt`), `format_http_request()`, `shot_element()`, `annotate()` (chỉ khung đỏ, không chữ), `Manifest` |
-| `shot_window.ps1` | Chụp ảnh thật của một cửa sổ Windows (terminal, ứng dụng native) theo `-TitleLike` / `-ProcessName` / `-Hwnd`; không vẽ thêm gì lên ảnh |
+| `shot_window.ps1` | Chụp ảnh thật của một cửa sổ Windows (terminal, ứng dụng native, cửa sổ Burp full-res) theo `-TitleLike` / `-ProcessName` / `-Hwnd`; không vẽ thêm gì lên ảnh |
 | `burp-ca.pem` | CA Burp hiện tại (cho `requests` verify) |
 
 Đường dẫn skill (dùng nguyên văn):
@@ -58,7 +58,7 @@ Lớp tự động hoá quanh skill `security-report-writer` theo thứ tự **V
 
 > Máy có user Windows khác `Admin`: thay `C:\Users\Admin` bằng `%USERPROFILE%` (PowerShell: `$env:USERPROFILE`).
 
-**Môi trường**: Python 3 có `requests`, `Pillow`, `playwright` (+ Chromium: `python -m playwright install chromium`); PowerShell chạy script với `-ExecutionPolicy Bypass`. Dưới đây `burp_ui.ps1` là viết tắt của lệnh đầy đủ:
+**Môi trường**: Python 3 có `requests`, `Pillow`, `playwright` (+ Chromium: `python -m playwright install chromium`); PowerShell chạy script với `-ExecutionPolicy Bypass`. Chụp/thao tác cửa sổ bằng **Computer Use** cần bật plugin `computer-use` (Settings → Plugin Management → Discover) và **session mở sau khi bật** (session cũ báo `Computer Use is unavailable for this node_repl session`); ảnh CUA là JPEG 1280x688 — muốn PNG 1936x1048 thì sau khi CUA chọn đúng request, chụp lại bằng `shot_window.ps1 -ProcessName BurpSuite`. Dưới đây `burp_ui.ps1` là viết tắt của lệnh đầy đủ:
 ```powershell
 powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\burp_ui.ps1" -Action ensure
 ```
@@ -66,7 +66,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 ## Tài liệu tham khảo
 - `references/verify-recipes.md` — proof tối thiểu theo loại lỗi (Bước 0) + chain impact cao nhất (Bước 0b).
 - `references/evidence-guide.md` — chọn loại ảnh theo bước, quy trình chụp từng công cụ, tiêu chuẩn ảnh, bảng kiểm trước khi nộp.
-- `references/burp-ui.md` — thao tác Burp UI (`burp_ui.ps1`), `-Search`/`-Find`/batch, toạ độ, lỗi thường gặp khi chụp ảnh.
+- `references/burp-ui.md` — chụp Burp: Computer Use (ưu tiên) + `burp_ui.ps1` (fallback/batch), filter HTTP history URL-only, `-Find`, toạ độ, lỗi thường gặp khi chụp ảnh.
 - `references/report-template.md` — `report_state.json` + `REPORT*.tpl.md` (placeholder, `{{http}}` block + redact, lệnh render, check của renderer).
 - `references/oast-collaborator.md` — OAST/exfil bằng Burp Collaborator.
 - `references/test-prompts.md` — prompt kiểm chứng skill sau khi sửa.
@@ -117,8 +117,10 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 
 ### Bước 2 — Chụp & kiểm ảnh theo bước report
 - Ứng với từng bước cần ảnh trong Reproduce, chụp đúng bước đó rồi **Read file PNG để kiểm tra** (không đen/trống, thấy URL/method/status + evidence) — **mỗi ảnh Read đúng 1 lần sau khi chụp**; Bước 3 chỉ Read lại ảnh vừa sửa/chụp lại.
-- Chọn loại ảnh theo bảng "Chọn loại ảnh theo bước" + làm theo quy trình từng công cụ (Browser-use IAB, Burp Suite, Fallback Playwright, Terminal ngoại lệ, Manifest) trong `references/evidence-guide.md`; chi tiết thao tác Burp (`-Search`/`-Find`/batch/toạ độ/lỗi) ở `references/burp-ui.md`.
+- Chọn loại ảnh theo bảng "Chọn loại ảnh theo bước" + làm theo quy trình từng công cụ (Browser-use IAB, Burp Suite, Fallback Playwright, Terminal ngoại lệ, Manifest) trong `references/evidence-guide.md`; chi tiết thao tác Burp (CUA, `burp_ui.ps1`, filter URL-only, `-Find`/batch, lỗi) ở `references/burp-ui.md`.
 - Thứ tự ưu tiên công cụ: theo Luật cứng — browser-use IAB → Burp Suite → terminal ngoại lệ (tối đa 1 ảnh/report).
+- **Chụp Burp**: ưu tiên **Computer Use** (plugin `computer-use`) để điều hướng đúng request (Proxy → HTTP history → URL filter → row → response Search) rồi chụp full-res cửa sổ Burp bằng `shot_window.ps1 -ProcessName BurpSuite -Out <png>` (1936x1048); `burp_ui.ps1` (đã chỉnh toạ độ 1936x1048) là fallback/batch khi CUA không có hoặc cần chụp nhiều ảnh một lần.
+- **Verify ảnh Burp bắt buộc**: sau khi chụp, Read ảnh và đối chiếu đúng request — method, path, `x-request-id`/header đặc trưng, status, anchor — khớp `evidence/*_request.txt`; ảnh "trông ổn" nhưng sai request thì chụp lại (CUA hoặc chỉnh toạ độ), không nhận.
 - Nếu một ảnh không chụp được (màn hình khóa, UI lệch): giữ placeholder, ghi chú rõ trong trả lời; không bịa ảnh.
 
 ### Bước 3 — Ghép ảnh & tự kiểm
@@ -152,8 +154,8 @@ C:\Users\Admin\Documents\Bug bounty\reports\<slug>\
 - **Chuỗi có token hết hạn (quote/offer/cart)**: hoàn tất toàn bộ chuỗi trong ≤5 phút; ghi ngay ID vào `report_state.json`; nếu hết hạn thì lấy quote mới rồi chạy lại, không tái sử dụng offer cũ.
 - **Mạng chặn/retry**: gom mọi request vào 1 script chạy nền có retry + sleep; tránh để foreground timeout 120s; tuỳ chọn chạy từ VPS/cloud nếu mạng nhà chặn target.
 - **Một finding = một session**: tránh 2 session cùng verify/viết report (bản cũ sẽ phải làm lại khi fact đổi).
-- **Screenshot**: lên danh sách ảnh trước; batch; header unique + `-Find`; không đọc lại toàn bộ ảnh.
+- **Screenshot**: lên danh sách ảnh trước; batch; URL/path substring unique + `-Find`; ưu tiên CUA + `shot_window.ps1` full-res cho ảnh Burp; không đọc lại toàn bộ ảnh.
 - **Report**: 1 nguồn `report_state.json` + template + `report_render.py`; không sửa tay ID trong 2 bản.
 
 ## Tự kiểm skill (sau khi sửa)
-Chạy các prompt trong `references/test-prompts.md` (verify-only, review, FAILED, non-XSS, nộp platform, khối API + không bên lề, ưu tiên chụp ảnh, Burp-first nhiều biến thể kiểu finding-157, ngoại lệ terminal, báo cáo ngắn gọn không Phụ lục, OAST/exfil Collaborator, template + placeholder ảnh) trước khi dùng lại cho finding mới.
+Chạy các prompt trong `references/test-prompts.md` (verify-only, review, FAILED, non-XSS, nộp platform, khối API + không bên lề, ưu tiên chụp ảnh, Burp-first nhiều biến thể kiểu finding-157, ngoại lệ terminal, báo cáo ngắn gọn không Phụ lục, OAST/exfil Collaborator, template + placeholder ảnh, chụp Burp bằng Computer Use + full-res) trước khi dùng lại cho finding mới.

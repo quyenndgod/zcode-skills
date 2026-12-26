@@ -1,61 +1,90 @@
 # Burp UI automation & chụp ảnh Burp
 
-Chi tiết thao tác `burp_ui.ps1` và chụp ảnh evidence từ Burp Suite. Luật chung (ảnh nguyên bản không chữ, Burp-first, không Repeater Send cho request stateful) ở `SKILL.md` "Luật cứng" + Bước 2.
+Chi tiết thao tác Burp và chụp ảnh evidence. Luật chung (ảnh nguyên bản không chữ, Burp-first, không Repeater Send cho request stateful, verify ảnh khớp evidence) ở `SKILL.md` "Luật cứng" + Bước 2.
 
-## Công cụ
-- `burp_ui.ps1` (trong `scripts/`): điều khiển cửa sổ Burp + chụp ảnh — action `ensure`, `focus`, `history`, `repeater`, `batch`, `wheel`, `shot`, `click`, `rclick`.
-- Tuỳ chọn: `-Search` (filter HTTP history: chỉ URL/host/header, **KHÔNG tìm body**), `-RowIndex` (dòng thứ n sau khi lọc), `-Find "<anchor>"` + `-Pane request|response` (gõ anchor vào ô Search của viewer → Burp highlight + cuộn tới dòng evidence), `-PlanFile` cho `batch`, `-Out <file.png>`.
-- Script tự chọn profile toạ độ theo bề rộng cửa sổ: 1936x1048 (đang dùng trên máy này) và 1366x768; các ô Search tính theo kích thước cửa sổ.
+## Hai cách chụp Burp (ưu tiên → fallback)
+
+1. **Computer Use (CUA) + chụp full-res** — ổn định nhất khi Burp đổi layout/version:
+   - Điều hướng bằng Computer Use (plugin `computer-use`, skill `computer-use:computer-use`, qua `mcp__node_repl__js`).
+   - Chụp ảnh cửa sổ Burp full-res 1936x1048 bằng `shot_window.ps1 -ProcessName BurpSuite -Out <png>` (hoặc `burp_ui.ps1 -Action shot`).
+2. **`burp_ui.ps1`** — fallback/batch khi CUA không có (session chưa reload sau khi bật plugin) hoặc cần chụp nhiều ảnh một lần; toạ độ profile 1936x1048 đã chỉnh cho Burp 2026.7.3 (xem cuối file).
+
+## Computer Use (CUA) — điều hướng Burp
+
+### Chuẩn bị
+- Bật plugin `computer-use` (Settings → Plugin Management → Discover). **Session phải mở sau khi bật**; session đang chạy từ trước sẽ báo `Computer Use is unavailable for this node_repl session` → mở session mới.
+- Trong `mcp__node_repl__js`, bootstrap theo skill `computer-use` (root từ `ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT`), rồi:
+  - `agent.computerUse.listApps()` → tìm app `"Burp Suite"` (tên OS liệt kê; `getApp("Burp Suite")`).
+  - `const app = await agent.computerUse.getApp("Burp Suite")`.
+  - `app.getScreenshot({ emit: false })` trả **JPEG 1280x688** (logical raster, DPI 150%) → lưu rồi convert PNG bằng PIL (~44 ms) nếu cần file PNG; ảnh đọc được nhưng nhỏ hơn 1936x1048 của `shot_window.ps1`.
+  - Burp là Java Swing → không có AX tree; chọn toạ độ từ raster hiện tại (theo skill computer-use), dùng `app.click([x, y])`, `app.pressKey(...)`, `app.typeText(...)` (hoặc `app.paste(...)` nhanh hơn cho chuỗi dài).
+
+### Flow đã verify (Burp Professional 2026.7.3, 1936x1048 → raster 1280x688)
+1. Click tab **Proxy** → **HTTP history**.
+2. Click ô **Search** (góc phải trên HTTP history) → `Ctrl+A` → gõ/paste **URL/path substring unique** (vd `6206ed20-…/exemption?dependent_id=b4d11440`; xem mục filter bên dưới).
+3. Click đúng row trong bảng (row khớp duy nhất) → Request/Response hiện request cần chụp.
+4. Click ô **Search** dưới đáy **Response** (hoặc Request) → gõ anchor (vd `X-Amz-Expires=30`) → `Enter` → Burp highlight + báo `1 match`.
+5. Chụp: `shot_window.ps1 -ProcessName BurpSuite -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-history.png"` để có PNG 1936x1048 (khuyến nghị), hoặc `app.getScreenshot()` (1280x688) nếu chỉ cần nhanh.
+6. Read ảnh verify: method, path, `x-request-id`/header đặc trưng, status, anchor khớp `evidence/*_request.txt`.
+
+### Tối ưu tốc độ CUA
+- Chỉ chụp ảnh **cuối** (không chụp ảnh kiểm tra giữa chừng) — mỗi `getScreenshot` ~0,4–2s.
+- Dùng `paste` hoặc URL/path substring ngắn thay `typeText` dài (typeText ~1,6–2,7s/lần).
+- Đo thực tế: cold ~4,2s (listApps/getApp/getScreenshot); warm flow đầy đủ ~14s gồm 5 ảnh kiểm tra + 1 lần filter sai ~3s → production ~6–7s.
+
+## `burp_ui.ps1` (fallback/batch)
+
 - Lệnh đầy đủ: `powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\burp_ui.ps1" -Action ...`
+- Action: `ensure`, `focus`, `history`, `repeater`, `batch`, `wheel`, `shot`, `click`, `rclick`; tuỳ chọn `-Search`, `-RowIndex`, `-Find "<anchor>"` + `-Pane request|response`, `-PlanFile`, `-Out <file.png>`.
+- Toạ độ profile theo bề rộng cửa sổ: 1936x1048 (đã chỉnh cho Burp 2026.7.3: `SearchBoxY=132`, `RowY=190`) và 1366x768 (chưa calibrate lại — kiểm tra nếu dùng).
 
-## Header unique làm filter key (cho ảnh HTTP history)
-Filter HTTP history chỉ tìm URL/host/header — body KHÔNG được tính. Mỗi request cần chụp nên có một giá trị unique trong header:
-- GraphQL: thêm `x-process-id: <uuid>` (header thật của web client).
-- API shop: đã có `request-id`/`correlation-id` — dùng chính UUID đó.
-- Dùng UUID/substring JWT trong `Authorization` làm `-Search` để lọc còn đúng 1 row. Đừng dựa vào thứ tự row hay chuỗi trong body.
-- Nhiều request cùng path/khác JWT hoặc body: đặt header unique rồi `-Search` theo giá trị đó — **không** dùng path chung hay chuỗi trong body; kiểm ảnh đúng row, đúng JWT/body.
-- Cùng một request có thể có row trùng (verify + script gọi 2 lần) — kiểm tra request trong ảnh có đúng cái cần chụp không.
+### Filter HTTP history (Burp 2026.7.3): chỉ khớp URL/path
+- Ô Search trên HTTP history **chỉ khớp URL/path** — nhập UUID header (`x-request-id`, `x-process-id`) hay chuỗi trong body đều ra **0 dòng**.
+- Dùng **URL/path substring unique** làm `-Search`: vd `6206ed20-…/exemption?dependent_id=b4d11440` (path + tham số đặc trưng); nếu nhiều row khớp → `-RowIndex`; nếu vẫn nhiều → chọn thêm tham số/đoạn path dài hơn.
+- Muốn kiểm header đặc trưng (`x-request-id`): dùng `-Find "<giá trị>" -Pane request` hoặc đọc Request pane trong ảnh; không dựa vào ô Search HTTP history để lọc theo header.
+- Muốn lọc theo header/body thật sự: dùng Filter settings của Burp (hoặc CUA) — ô Search không làm được.
+- `-Find "<anchor>"` + `-Pane response|request`: gõ anchor vào ô Search của viewer → Burp highlight + cuộn tới match đầu tiên; chọn anchor là dòng quyết định (field/giá trị cụ thể), không chọn từ chung.
+- Nếu `-Find` không cuộn tới đúng chỗ (layout lạ): `burp_ui.ps1 -Action wheel -X 1000 -Y 800 -Delta -450 -Out "<file>"` rồi `-Action shot -Out "<file>"`.
 
-## Vị trí evidence trong viewer
-Không cuộn tay từng nấc. Dùng `-Find "<anchor>"` (vd `dossierUUID`, `GA_2_KL`, `requiresPurchase`) + `-Pane response|request` — script gõ anchor vào ô Search dưới đáy viewer, Burp highlight và tự cuộn tới match đầu tiên, rồi chụp. Chọn anchor là dòng quyết định (field/giá trị cụ thể), không chọn từ chung.
-Nếu `-Find` không cuộn tới đúng chỗ (layout lạ): cuộn response pane bằng `burp_ui.ps1 -Action wheel -X 1000 -Y 800 -Delta -450 -Out "<file>"` rồi `-Action shot -Out "<file>"`.
-
-## Batch nhiều ảnh trong 1 lần
-Viết `plan.json` = danh sách `{"filter": "<uuid>", "row": 1, "find": "<anchor>", "pane": "response", "out": "<file>.png"}` rồi chạy:
+### Batch nhiều ảnh
+Viết `plan.json` = danh sách `{"filter": "<URL/path substring>", "row": 1, "find": "<anchor>", "pane": "response", "out": "<file>.png"}` rồi chạy:
 ```powershell
 powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\burp_ui.ps1" -Action batch -PlanFile plan.json
 ```
 — 1 process PowerShell, 1 lần focus, không khởi động lại cho từng ảnh.
 
-## Lệnh mẫu
+### Lệnh mẫu
 - Đảm bảo Burp chạy: `burp_ui.ps1 -Action ensure`
-- Chụp HTTP history: `burp_ui.ps1 -Action history -Search "<uuid trong header unique>" -RowIndex 1 -Find "<anchor>" -Pane response -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-history.png"` (filter theo header unique; `-Find` tự cuộn tới dòng evidence).
-- Kiểu Repeater (chỉ request idempotent): `burp_ui.ps1 -Action repeater -Search "<uuid trong header unique>" -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
-- Nhiều ảnh: `-Action batch -PlanFile plan.json` (mỗi task: filter/row/find/pane/out).
+- Chụp HTTP history: `burp_ui.ps1 -Action history -Search "<URL/path substring unique>" -RowIndex 1 -Find "<anchor>" -Pane response -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-history.png"`
+- Kiểu Repeater (chỉ request idempotent): `burp_ui.ps1 -Action repeater -Search "<URL/path substring unique>" -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
+- Nhiều ảnh: `-Action batch -PlanFile plan.json`.
 - Request chưa có trong HTTP history: gửi qua Burp (`send_via_burp` hoặc `curl -x http://127.0.0.1:8080 -k`) — nếu cần chụp nhiều request, gửi request cần chụp sau cùng.
 - Ảnh HTTP history dùng cho chuỗi tự chạy/đối chứng (vd zero-click page load → API → callback) hoặc liệt kê biến thể phụ; ảnh Repeater dùng cho bước chính chứng minh lỗi.
 
-## Xử lý tình huống
-- Burp lệch tab/không thấy request → nhờ người dùng bấm đúng request trong Burp rồi chạy `-Action shot -Out "<file>"`.
+### Xử lý tình huống
+- **Ảnh chụp ra sai request** (filter trống/chọn nhầm row): Read ảnh verify (method/path/x-request-id) → chụp lại bằng CUA (ổn định hơn) hoặc chỉnh toạ độ profile; không nhận ảnh chỉ vì thấy status 200.
+- Burp lệch tab/không thấy request → nhờ người dùng bấm đúng request trong Burp rồi chạy `-Action shot -Out "<file>"`, hoặc dùng CUA.
 - Trong lúc script chạy, chuột bị điều khiển — nhắc người dùng không dùng chuột.
 - Ảnh Burp phải đúng cửa sổ Burp: sau khi chụp, Read ảnh để xác nhận; nếu ảnh là cửa sổ khác (người dùng chuyển cửa sổ giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại.
-- `-Search` phải là chuỗi unique trong URL/host/header (không dùng chuỗi match nhiều row; không dựa vào body).
+- `-Search` phải là URL/path substring unique (không dùng header UUID/chuỗi body; không dùng chuỗi match nhiều row).
 
-## Khi Burp UI automation lệch
-- `burp_ui.ps1` có 2 profile toạ độ (chọn theo bề rộng cửa sổ): 1936x1048 (đang dùng trên máy này) và 1366x768; các ô Search được tính theo kích thước cửa sổ. Khi layout khác (DPI/theme/cửa sổ/phiên bản Burp khác):
-  - `-Action click -X <x> -Y <y>` để bấm toạ độ tương đối đúng; `-Action shot` chụp cửa sổ hiện tại.
+### Khi Burp UI automation lệch
+- `burp_ui.ps1` có 2 profile toạ độ (chọn theo bề rộng cửa sổ): 1936x1048 (đã chỉnh cho Burp 2026.7.3) và 1366x768; các ô Search được tính theo kích thước cửa sổ. Khi layout khác (DPI/theme/cửa sổ/phiên bản Burp khác):
+  - Ưu tiên chuyển sang **Computer Use** (mục trên) — không phụ thuộc toạ độ cứng.
+  - Hoặc `-Action click -X <x> -Y <y>` để bấm toạ độ tương đối đúng; `-Action shot` chụp cửa sổ hiện tại.
   - Chắc chắn nhất: nhờ người dùng bấm đúng tab/request trong Burp rồi chạy `-Action shot -Out "<file>"`; **không** thay bằng ảnh terminal cho bước Burp làm được.
 - Phần còn lại (references, `evidence.py`, `burp_browser.py`, `report_render.py`, `shot_window.ps1`) không gắn máy/target: copy sang máy khác chỉ cần cài dependencies (mục Môi trường trong SKILL) và tạo lại profile.
-- Lưu ý bảng HTTP history: có thể đang sort theo cột khác `#` (vd cột "Par..") → đừng giả định row đầu là mới nhất; luôn lọc bằng header unique rồi chọn `-RowIndex`.
+- Lưu ý bảng HTTP history: có thể đang sort theo cột khác `#` (vd cột "Par..") → đừng giả định row đầu là mới nhất; luôn lọc bằng URL/path substring rồi chọn `-RowIndex`.
 
-## Lỗi thường gặp
+### Lỗi thường gặp
 - `Khong chup duoc man hinh ...` → Windows đang khóa màn hình (lock screen); nhờ người dùng mở khóa rồi chạy lại.
 - `send_via_burp`/curl treo quá timeout → Intercept đang bật trong Burp; nhắc người dùng tắt Intercept.
 - Burp chưa chạy → `-Action ensure` tự khởi động `BurpSuite.exe` và chờ port 8080.
 - curl/requests qua Burp báo `Unsupported HTTP version (2.0)` → verify bằng curl trực tiếp/IAB (không cần Burp); khi viết report, replay các request chính qua Burp bằng browser-use IAB hoặc Playwright (Chromium) qua Burp (hoặc `curl --http1.1 -x ...`) để có evidence + ảnh Repeater.
 - Browser-use/IAB không mở được hoặc không có trong session → fallback `burp_browser` với `headless=True`, hoặc báo người dùng; **không** tự mở Chrome/Edge cá nhân hay cửa sổ trình duyệt trên desktop của họ.
 - `send_via_burp` báo lỗi SSL/CA (Burp cài lại hoặc đổi cert) → mở `http://burp` bằng browser đã qua proxy, tải cert và ghi đè `scripts\burp-ca.pem`; hoặc dùng `curl -x http://127.0.0.1:8080 -k` để ra verdict rồi gửi lại qua Burp khi chụp ảnh.
-- `-Search "<chuỗi>"` không lọc được row → filter HTTP history chỉ tìm URL/host/header, **không tìm body**; đặt một header unique (vd `x-process-id`/`request-id` = UUID) cho request và lọc bằng UUID đó, hoặc chuyển sang `-Find` để tìm/cuộn trong viewer.
+- `-Search "<chuỗi>"` không lọc được row → ô Search HTTP history chỉ khớp URL/path (không khớp header/body); dùng URL/path substring unique (vd path + tham số), hoặc `-Find` trong viewer.
+- `Computer Use is unavailable for this node_repl session` → session đang chạy được mở trước khi bật plugin `computer-use`; mở session mới (hoặc reload ZCode) rồi thử lại.
 - `Burp dang chay nhung port 8080 chua listen` → Burp đang ở màn hình chọn project/chưa Start proxy; chọn Temporary project + Start Burp rồi chạy lại (script không tự mở thêm instance khi Burp đã chạy).
 - Ảnh ra desktop trắng / "The handle is invalid" / `Khong dua duoc cua so Burp len foreground` → màn hình đang khoá hoặc cửa sổ khác đang focus; nhờ người dùng mở khoá/bấm vào Burp rồi chạy lại.
-- `shot_window.ps1` báo `no window matching title ...` → mở đúng cửa sổ rồi truyền `-ProcessName WindowsTerminal` (hoặc `-Hwnd`); tiêu đề Windows Terminal là tiêu đề tab đang active nên đừng dùng `-TitleLike "Windows Terminal"`; nhớ không vẽ thêm chữ lên ảnh sau khi chụp.
+- `shot_window.ps1` báo `no window matching title ...` → mở đúng cửa sổ rồi truyền `-ProcessName WindowsTerminal` / `-ProcessName BurpSuite` (hoặc `-Hwnd`); tiêu đề Windows Terminal là tiêu đề tab đang active nên đừng dùng `-TitleLike "Windows Terminal"`; nhớ không vẽ thêm chữ lên ảnh sau khi chụp.
