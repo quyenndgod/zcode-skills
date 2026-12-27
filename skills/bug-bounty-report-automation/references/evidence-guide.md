@@ -42,7 +42,7 @@ nodeRepl.emitImage(png);
 - Request của IAB không đi qua Burp → request lẻ: replay qua `send_via_burp`/Repeater rồi chụp Burp như mục dưới; chuỗi zero-click (page load → API → callback): chạy bước đó bằng Fallback Playwright headless qua Burp để HTTP history ghi đúng chuỗi tự chạy — một replay thủ công không chứng minh zero-click.
 
 ### Burp Suite — request/response/replay/HTTP history
-- Chi tiết thao tác (CUA, `burp_ui.ps1`, filter URL-only, `-Find`, batch, toạ độ, lỗi): `references/burp-ui.md`.
+- Chi tiết thao tác (CUA, `burp_ui.ps1`, filter URL-only, `-Find`, batch, toạ độ, lỗi, Burp MCP Server): `references/burp-ui.md`.
 - Ưu tiên **Computer Use** (plugin `computer-use`) để điều hướng đúng request (Proxy → HTTP history → URL filter → row → response Search) rồi chụp full-res 1936x1048 bằng `shot_window.ps1 -ProcessName BurpSuite -Out <png>`; `burp_ui.ps1` (đã chỉnh toạ độ 1936x1048) là fallback/batch khi CUA không có (session chưa reload sau khi bật plugin) hoặc cần chụp nhiều ảnh một lần.
 - Điểm cốt lõi: request chính đã gửi qua Burp ở cuối Bước 1 (`send_via_burp`, lưu `evidence/stepN_*_request.txt`) → chọn đúng row bằng `-Search "<URL/path substring unique>"` (ô Search HTTP history **chỉ khớp URL/path** — không khớp header/body) hoặc CUA; request **idempotent** (GET, đối chứng) → `-Action repeater`; request **stateful** (POST tạo quote/cart/order...) → `-Action history` (không Re-send); Read ảnh kiểm Request+Response → manifest `kind="burp"`. Block HTTP trong report chép từ file evidence này, không gõ tay.
 - **Verify ảnh Burp bắt buộc**: Read ảnh và đối chiếu đúng request — method, path, `x-request-id`/header đặc trưng, status, anchor — khớp `evidence/*_request.txt`; ảnh "trông ổn" (có 200, có highlight) nhưng sai request thì chụp lại (CUA hoặc chỉnh toạ độ), không nhận.
@@ -51,10 +51,22 @@ nodeRepl.emitImage(png);
 - Nguồn chụp: Repeater hoặc HTTP history (đúng request) — **ảnh cuối luôn là crop phần Request + Response** (bỏ bảng history/tab/Inspector); chuỗi tự chạy/đối chứng cũng chọn đúng row/pane rồi crop.
 - OAST/exfil: dùng Burp Collaborator theo `references/oast-collaborator.md` — tạo subdomain unique, gửi payload exfil, bấm Poll now, mở interaction, chụp ảnh Collaborator có timestamp + path/query chứa dữ liệu; manifest `kind="oast"`. Fallback interactsh/webhook.site/self-host nếu chương trình cấm OAST/domain ngoài hoặc Collaborator bị chặn.
 
+### Chuỗi nhiều bước: giữ HTTP history nhỏ & không mất ảnh (tránh Burp OOM)
+- **Không cho cả trình duyệt đi qua proxy Burp cho cả chuỗi**: mỗi trang load kéo theo hàng trăm request (JS/CSS/ảnh/font) → HTTP history phình hàng nghìn dòng, Burp có thể OOM crash (`hs_err_pid*.log` trong thư mục cài Burp) và mất history.
+- Cách nhẹ: browser chạy **trực tiếp** (không proxy); các request API chính gửi bằng `send_via_burp` với cookie lấy từ CDP (`Network.getAllCookies`) — cookie gửi kèm trong header `Cookie`; session thường chỉ vài cookie (vd JSESSIONID + XSRF-TOKEN).
+- Nếu cần request do browser phát (POST form, redirect chain) xuất hiện trong HTTP history: dùng **PAC** chỉ route host cần qua Burp + **warm disk cache** để static assets không đi qua Burp:
+  - PAC serve qua HTTP nội bộ (vd `python -m http.server 8765` → `http://127.0.0.1:8765/x.pac`); Chrome bỏ qua PAC `file://`. `FindProxyForURL` nhận host (URL https thường bị cắt path) → khớp theo host, không theo path.
+  - Warm: mở 1 lần **trực tiếp** (cùng `--user-data-dir`) trang có static assets (max-age lớn) → cache đĩa; lần chạy PAC dùng cùng profile → static lấy từ cache, chỉ HTML/redirect/form-POST vào Burp (3–5 request/luồng thay vì ~hàng trăm).
+  - Mỗi luồng dùng `--user-data-dir` mới (profile cũ còn cookie → form login không hiện / đã đăng nhập sẵn).
+- Restart Burp trước lượt chụp cuối để có HTTP history sạch (temp project: history mất khi restart) — đừng restart sau khi đã chụp.
+- Hạn chế trigger OTP/email code: mỗi lần gửi OTP có thể bị IdP rate-limit (trang lỗi chung kiểu `VIEW_GENERIC_ERROR_PAGE`) — gom các bước cần OTP vào 1 lượt, không retry dồn; nếu bị chặn thì chờ, đừng đốt thêm attempt.
+- **Không ghi đè ảnh đã đạt**: script chỉ `save_screenshot` sau khi kiểm tra đúng trạng thái (pid/marker/text); ảnh của lần lỗi lưu tên khác hoặc xoá; backup `screenshots/` trước khi chạy lại chuỗi.
+
 ### Crop ảnh Burp — Request + Response
 - Ảnh Burp đưa vào report là **vùng 2 pane Request + Response** của đúng request: gồm tiêu đề `Request`/`Response`, thanh tab Pretty/Raw/Hex và nội dung (request line + headers + body; status line + response headers + body chứng minh). Bỏ: bảng HTTP history/Repeater tab bar, cột Inspector, thanh status bar.
 - Cách làm: chụp full-res cửa sổ Burp như trên (1936x1048) → xác định box `(x1, y1, x2, y2)` của vùng 2 pane → `evidence.crop_shot(src_png, box, out_png)` (PIL crop). Có thể chụp trực tiếp vùng pane bằng `CopyFromScreen` với rect thay vì crop sau.
 - Không crop mất nội dung chứng minh (status/header/body/anchor); ảnh crop xong vẫn Read-verify 1 lần (method/path/status/anchor khớp `evidence/*_request.txt`).
+- **Body / `Location` phải nhìn thấy trong ảnh**: header `Cookie`/`Set-Cookie` dài (vd form login IdP) đẩy body / `Location` xuống dưới phần cuộn của pane → dùng `-Find "<anchor>" -Pane request|response` để Burp cuộn tới trước khi chụp (vd anchor `email_otp`, `Location`, `openid_connect_login`). Ảnh không thấy field chứng minh = chưa đạt.
 - Ảnh toàn cửa sổ chỉ là bước trung gian (không đưa vào report, không cần lưu lại trừ khi muốn backup).
 
 ### Fallback Playwright (chỉ khi IAB không dùng được hoặc bước đó bắt buộc traffic qua Burp)
@@ -118,6 +130,7 @@ m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 - [ ] `REPORT.md` (EN) + `REPORT_PREVIEW.md` không chứa khối `Cần pentester kiểm tra trước khi nộp` / `Notes for the pentester` (khối chỉ ở `REPORT.vi.md`)
 - [ ] Có ảnh Burp cho request/response chính (thấy URL + status + evidence)
 - [ ] Ảnh Burp được verify đúng request: method, path, `x-request-id`/header đặc trưng, status, anchor khớp `evidence/*_request.txt` (không chỉ kiểm tra "thấy 200")
+- [ ] Ảnh Burp thấy đủ field chứng minh (body / `Location` / status) — không bị cuộn khuất; ảnh chụp lại đã Read-verify
 - [ ] Burp-first gate: ảnh đặt ở bước chứng minh chính (không bắt buộc mỗi bước đánh số có ảnh; bước không ảnh có text evidence đủ); bước khai thác chính có raw HTTP request đầy đủ khớp ảnh và `evidence/*_request.txt` (method/path/header/body, trừ phần đã redact)
 - [ ] Không dùng Phụ lục/Appendix; payload chính, full URL/path, raw HTTP request chính nằm trực tiếp trong bước Reproduce (1 lần), không chép script vào report; không còn bước nào chỉ ghi tên script (`python ...py`) mà thiếu nội dung
 - [ ] Text tóm tắt dấu hiệu chính; không chép full SQL error, stack trace, sha256, byte count, danh sách header đã có trong ảnh

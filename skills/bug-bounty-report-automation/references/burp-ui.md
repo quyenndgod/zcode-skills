@@ -63,12 +63,20 @@ evidence.crop_shot(RAW_PNG, (x1, y1, x2, y2), OUT_PNG)   # PIL crop
 - `-Find "<anchor>"` + `-Pane response|request`: gõ anchor vào ô Search của viewer → Burp highlight + cuộn tới match đầu tiên; chọn anchor là dòng quyết định (field/giá trị cụ thể), không chọn từ chung.
 - Nếu `-Find` không cuộn tới đúng chỗ (layout lạ): `burp_ui.ps1 -Action wheel -X 1000 -Y 800 -Delta -450 -Out "<file>"` rồi `-Action shot -Out "<file>"`.
 
+### Chọn đúng dòng (RowIndex) & sort — bẫy thường gặp
+- Bảng HTTP history có thể chỉ hiện ~3 dòng (splitter); `-RowIndex N` với N lớn hơn số dòng hiển thị sẽ click vào vùng viewer → **selection không đổi (im lặng)** → ảnh ra dòng cũ. Luôn Read-verify method/path/status/anchor sau khi chụp.
+- Sort: click cột `#` để sắp xếp lại (click lần nữa đảo chiều); sort có thể bị đổi bởi thao tác trước đó → **không giả định "dòng đầu = mới nhất"**. Muốn dòng cụ thể ngoài top: dùng filter substring unique hơn, hoặc chọn đúng dòng bằng CUA rồi `-Action shot` (CUA scroll/click trong bảng nhỏ dễ trượt — không dựa vào).
+- Cần cuộn pane tới body/`Location`: dùng `-Find "<anchor>" -Pane request|response` (gõ vào ô Search của viewer → Burp highlight + cuộn tới match) — áp dụng khi Cookie/Set-Cookie dài đẩy body/`Location` xuống dưới.
+- Trước khi chọn dòng/chụp: nên precheck bằng Burp MCP (mục dưới) để biết số row khớp filter và method/path/status/anchor của từng row.
+
 ### Batch nhiều ảnh
 Viết `plan.json` = danh sách `{"filter": "<URL/path substring>", "row": 1, "find": "<anchor>", "pane": "response", "out": "<file>.png"}` rồi chạy:
 ```powershell
 powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\burp_ui.ps1" -Action batch -PlanFile plan.json
 ```
 — 1 process PowerShell, 1 lần focus, không khởi động lại cho từng ảnh.
+- Chạy batch nhiều ảnh thì **Read-verify ảnh đầu tiên ngay** (trước khi tin các ảnh còn lại): tách task đầu ra plan riêng hoặc chạy `-Action history` cho ảnh đầu; sai thì sửa filter/index/`-Find` rồi mới chạy phần còn lại.
+- Restart Burp (temp project: history mất khi restart) **trước** lượt chụp cuối để history sạch & giải phóng bộ nhớ — đừng restart sau khi đã chụp.
 
 ### Lệnh mẫu
 - Đảm bảo Burp chạy: `burp_ui.ps1 -Action ensure`
@@ -78,8 +86,28 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 - Request chưa có trong HTTP history: gửi qua Burp (`send_via_burp` hoặc `curl -x http://127.0.0.1:8080 -k`) — nếu cần chụp nhiều request, gửi request cần chụp sau cùng.
 - Nguồn chụp: Repeater hoặc HTTP history (đúng request); ảnh cuối luôn **crop Request + Response** (xem mục Crop).
 
+### Burp MCP Server — đọc HTTP history & tạo Repeater tab bằng dữ liệu (không cuộn UI)
+Extension chính thức **MCP Server** (BApp Store) chạy HTTP endpoint cho Burp; ZCode nối vào qua `mcp.servers.burp`.
+- Bật 1 lần: Burp → Extensions → BApp Store → **MCP Server** → Install → tab **MCP** → server bật (mặc định `127.0.0.1:9876`). ZCode: trong `%USERPROFILE%\.zcode\cli\config.json` thêm `"mcp": {"servers": {"burp": {"type": "http", "url": "http://127.0.0.1:9876/mcp"}}}`, reload MCP → tools `mcp__burp__*`. Kiểm tra sống: `get_proxy_http_history(count=1, offset=0)`.
+- Approval (tab MCP): "Require approval for project data access" + "Always allow HTTP history access" (đã tick → đọc history không bị hỏi); "Require approval for HTTP requests" — target lạ sẽ bị hỏi, thêm host vào **Auto-Approved HTTP Targets** nếu muốn tự động (vd host target).
+- **`get_proxy_http_history(count, offset)` / `get_proxy_http_history_regex(regex, count, offset)`** — đọc HTTP history dạng text:
+  - Mỗi item chỉ `{request, response, notes}`, **bị cắt còn ~5.000 ký tự** (`... (truncated)`), **không có index/total**; thứ tự **cũ→mới** (offset 0 = cũ nhất); hết item trả `Reached end of items`.
+  - Regex match **cả request + response** (khác ô Search UI chỉ URL/path) → dùng URL/path substring đủ hẹp.
+  - Không gọi `count` lớn (không bị chặn: count=100000 trả ~460 KB) — dùng `count` 1–5, tăng `offset` để đếm/định vị; muốn biết tổng thì binary-search offset tới `Reached end of items`.
+  - Dùng để **precheck trước khi chụp**: biết số row khớp filter (chọn `-RowIndex` trong số đó) + method/path/status/anchor của từng row → tránh ảnh sai dòng. Raw đầy đủ vẫn chép từ `evidence/*_request.txt` (MCP bị cắt 5k, không làm evidence text).
+- **`create_repeater_tab` / `create_repeater_tab_http2`** — tạo tab Repeater (đặt tên bằng `tabName`) với đúng raw request (`content` HTTP/1.1; hoặc `pseudoHeaders`+`headers`+`requestBody` cho HTTP/2) — **không Send**, body tab trống tới khi bấm Send, không tự chuyển main tab (bấm tab Repeater là tab vừa tạo đang được chọn sẵn). **Chỉ dùng cho request idempotent** (Send lại được); request stateful vẫn chụp từ HTTP history (không Re-send).
+- **`send_http1_request` / `send_http2_request`** — Burp gửi request kiểu Repeater Send, trả response text; **không vào Proxy HTTP history** (đã test) → chỉ để check nhanh/verify, không thay `send_via_burp` khi làm evidence.
+- **Collaborator**: `generate_collaborator_payload(customData)` (`customData` ≤16 ký tự alphanumeric) → payload + payloadId; `get_collaborator_interactions(payloadId)` → interaction text (type/timestamp/client IP/data) — verify OAST bằng text trước khi chụp tab Collaborator (ảnh vẫn chụp UI).
+- **`set_proxy_intercept_state(false)`** — tắt Intercept trước `send_via_burp` (khỏi treo). **`get_active_editor_contents`** — đọc text editor đang focus (thường `<No active editor>`; phụ thuộc focus — không bắt buộc).
+- Không làm được: đặt selection/row trong UI (Montoya không có API) → ảnh vẫn phải click chọn dòng bằng CUA/`burp_ui.ps1` rồi `shot_window.ps1` + crop; crop; chống OOM; rate-limit.
+- Burp 2026.7.3 có báo "now has a built-in MCP server" (banner trong tab MCP, "Agents tab") — nếu dùng bản built-in thì URL/tool có thể khác; ghi chú trên ứng với extension MCP Server (port 9876, `mcp__burp__*`).
+
 ### Xử lý tình huống
 - **Ảnh chụp ra sai request** (filter trống/chọn nhầm row): Read ảnh verify (method/path/x-request-id) → chụp lại bằng CUA (ổn định hơn) hoặc chỉnh toạ độ profile; không nhận ảnh chỉ vì thấy status 200.
+- Ảnh ra trùng dòng trước / không đổi selection: `-RowIndex` vượt quá số dòng hiển thị (bảng chỉ ~3 dòng) hoặc sort bị đổi → dùng filter substring unique hơn, click cột `#` để sort lại, hoặc CUA chọn dòng; verify bằng nội dung ảnh.
+- Ảnh thiếu body / `Location` (pane bị cuộn vì Cookie/Set-Cookie dài): `-Find "<anchor>" -Pane request|response` trước khi chụp (vd `email_otp`, `Location`).
+- Burp treo/crash OOM khi HTTP history lớn (hàng nghìn dòng): restart Burp (temp project mất history) → chụp lại; phòng ngừa: không cho browser đi qua Burp cả chuỗi (xem `evidence-guide.md` mục "Chuỗi nhiều bước: giữ HTTP history nhỏ").
+- MCP không có trong tool list / lỗi kết nối: kiểm tra tab MCP server đang bật + đúng port trong `config.json` (`127.0.0.1:9876`), reload MCP; đọc history bị hỏi approval → tick "Always allow HTTP history access" trong tab MCP.
 - Burp lệch tab/không thấy request → nhờ người dùng bấm đúng request trong Burp rồi chạy `-Action shot -Out "<file>"`, hoặc dùng CUA.
 - Trong lúc script chạy, chuột bị điều khiển — nhắc người dùng không dùng chuột.
 - Ảnh Burp phải đúng cửa sổ Burp: sau khi chụp, Read ảnh để xác nhận; nếu ảnh là cửa sổ khác (người dùng chuyển cửa sổ giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại.
