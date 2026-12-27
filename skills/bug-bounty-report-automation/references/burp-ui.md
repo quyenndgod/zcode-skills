@@ -20,7 +20,7 @@ evidence.crop_shot(RAW_PNG, (x1, y1, x2, y2), OUT_PNG)   # PIL crop
 ```
 
 - Vùng giữ: tiêu đề `Request`/`Response` + thanh tab Pretty/Raw/Hex + nội dung request (request line, headers, body) và response (status line, headers, body). Bỏ: bảng HTTP history/Repeater tab bar, cột Inspector, thanh status bar.
-- Cách xác định box: trên ảnh full-res 1936x1048, đo vùng pane (Repeater: pane bắt đầu dưới thanh Send; HTTP history: viewer ở dưới bảng; cạnh trái = mép trái pane Request, cạnh phải = mép phải pane Response). Có thể chụp trực tiếp vùng pane bằng `CopyFromScreen` với rect thay vì crop sau.
+- Cách xác định box: trên ảnh full-res 1936x1048, đo vùng pane (Repeater: pane bắt đầu dưới thanh Send; HTTP history: viewer ở dưới bảng; cạnh trái = mép trái pane Request, cạnh phải = mép phải pane Response). Chụp trực tiếp vùng pane: `shot_window.ps1 -ProcessName BurpSuite -Rect "x1,y1,x2,y2"` (cùng box; khỏi crop sau) hoặc `CopyFromScreen` với rect.
 - Ảnh crop phải còn method + path, status, body chứng minh; ảnh crop xong mới Read-verify 1 lần.
 - Ảnh toàn cửa sổ chỉ là bước trung gian (không đưa vào report).
 - **Preset crop sẵn (ảnh full-res 1936x1048)**: `evidence.CROP_BOXES` = `history` `(4,250,1570,990)` → 1566x740 | `repeater` `(4,180,1570,968)` → 1566x788 → `evidence.crop_shot(src, "history", out)` hoặc `"repeater"` (sai kích thước ảnh sẽ raise — chụp full-res/maximize hoặc truyền tuple). `shot_window.ps1 -ProcessName BurpSuite -Rect "4,250,1570,990"` chụp thẳng vùng pane, khỏi crop sau. Đo trên Burp Pro 2026.7.3 maximized 1936x1048 (27/12/2026).
@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 - Chạy batch nhiều ảnh thì **Read-verify ảnh đầu tiên ngay** (trước khi tin các ảnh còn lại): tách task đầu ra plan riêng hoặc chạy `-Action history` cho ảnh đầu; sai thì sửa filter/index/`-Find` rồi mới chạy phần còn lại.
 - Restart Burp (temp project: history mất khi restart) **trước** lượt chụp cuối để history sạch & giải phóng bộ nhớ — đừng restart sau khi đã chụp.
 - (Tuỳ chọn) `scripts/burp_capture.py <spec.json>` — spec list task `{"out","filter","row"?,"find"?,"pane"?,"source"?,"crop"?}` (out/filter tính từ thư mục spec): MCP precheck (đếm row khớp URL/path — lỗi nếu `row` > số row — in method/status) → `burp_ui.ps1 -Action batch`/`repeater` → crop preset → `check_shot`; >1 task thì **dừng sau ảnh đầu** (gate Read-verify → chạy lại `--after-first-verify`); không ghi đè file đã có (`--force` mới ghi đè); `--list` chỉ in row khớp; `--no-mcp` bỏ precheck.
-- Preflight trước lượt chụp: `python scripts/preflight.py <REPORT_DIR>` — check Burp/8080/CA/MCP 9876/cửa sổ 1936x1048/RAM + backup `screenshots/`.
+- **Preflight (nên chạy) trước lượt chụp**: `python scripts/preflight.py <REPORT_DIR>` — check Burp/8080/CA/MCP 9876/cửa sổ 1936x1048/RAM + backup `screenshots/`.
 
 ### Lệnh mẫu
 - Đảm bảo Burp chạy: `burp_ui.ps1 -Action ensure`
@@ -103,7 +103,7 @@ Extension chính thức **MCP Server** (BApp Store) chạy HTTP endpoint cho Bur
 - **Collaborator**: `generate_collaborator_payload(customData)` (`customData` ≤16 ký tự alphanumeric) → payload + payloadId; `get_collaborator_interactions(payloadId)` → interaction text (type/timestamp/client IP/data) — verify OAST bằng text trước khi chụp tab Collaborator (ảnh vẫn chụp UI).
 - **`set_proxy_intercept_state(false)`** — tắt Intercept trước `send_via_burp` (khỏi treo). **`get_active_editor_contents`** — đọc text editor đang focus (thường `<No active editor>`; phụ thuộc focus — không bắt buộc).
 - Không làm được: đặt selection/row trong UI (Montoya không có API) → ảnh vẫn phải click chọn dòng bằng CUA/`burp_ui.ps1` rồi `shot_window.ps1` + crop; crop; chống OOM; rate-limit.
-- Burp 2026.7.3 có báo "now has a built-in MCP server" (banner trong tab MCP, "Agents tab") — nếu dùng bản built-in thì URL/tool có thể khác; ghi chú trên ứng với extension MCP Server (port 9876, `mcp__burp__*`).
+- Burp 2026.7.3 có báo "now has a built-in MCP server" (banner trong tab MCP, "Agents tab"): bản built-in ("Burp MCP") chỉ nghe localhost, **mỗi agent một token** lấy từ tab setup client, cần đăng nhập PortSwigger + bật AI features, chọn tool theo agent (có Script mode, Read/Write/Edit), tạo được Organizer collections / Repeater tab groups (tab của agent thì không sửa tay được); **không có API chọn dòng HTTP history**. Ghi chú ở trên ứng với extension MCP Server (port 9876, `mcp__burp__*`, không cần login) — dùng built-in chỉ khi muốn tool set rộng hơn.
 
 ### Xử lý tình huống
 - **Ảnh chụp ra sai request** (filter trống/chọn nhầm row): Read ảnh verify (method/path/x-request-id) → chụp lại bằng CUA (ổn định hơn) hoặc chỉnh toạ độ profile; không nhận ảnh chỉ vì thấy status 200.

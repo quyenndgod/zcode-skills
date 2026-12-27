@@ -21,6 +21,7 @@ Dùng khi cần chứng minh dữ liệu/request đi ra một domain bên ngoài
 
 ## Automation
 
-- IAB không route qua Burp vẫn gửi callback tới Collaborator bình thường; chỉ cần bấm Poll now trong Burp. Interaction có thể đến sau vài giây — chờ hoặc poll lại.
-- `burp_ui.ps1` chưa có action Collaborator (toạ độ tab chưa calibrate trên máy 1936x1048): nhờ người dùng bấm Poll now / mở interaction rồi chạy `-Action shot -Out "<file>"`, hoặc thêm helper `-Action collaborator` sau.
+- **Burp MCP (`mcp__burp__*`) — khi Burp MCP bật**: `generate_collaborator_payload(customData)` (customData ≤16 ký tự alphanumeric) → payload + payloadId + server; `get_collaborator_interactions(payloadId)` → interaction text (type/timestamp/client IP/data) — poll/verify OAST bằng text **trước** khi chụp UI (khỏi bấm Poll now thủ công). Ảnh evidence vẫn phải chụp tab Collaborator (interaction đã mở) như mục 4.
+- IAB không route qua Burp vẫn gửi callback tới Collaborator bình thường; interaction có thể đến sau vài giây — chờ hoặc poll lại (MCP hoặc Poll now trong Burp).
+- `burp_ui.ps1` chưa có action Collaborator (toạ độ tab chưa calibrate trên máy 1936x1048): sau khi interaction đã hiện (MCP poll hoặc Poll now), mở interaction rồi chạy `-Action shot -Out "<file>"` hoặc dùng CUA; hoặc thêm helper `-Action collaborator` sau.
 - Polling headless: dùng `interactsh-client` làm fallback (in interaction tương đương), nhưng ưu tiên ảnh Collaborator cho report nếu chương trình chấp nhận.
