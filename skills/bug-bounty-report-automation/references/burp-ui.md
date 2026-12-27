@@ -39,7 +39,7 @@ evidence.crop_shot(RAW_PNG, (x1, y1, x2, y2), OUT_PNG)   # PIL crop
 > Nguồn có thể là **Repeater** (click tab Repeater → chọn tab → click Send → screenshot) hoặc **HTTP history** (flow dưới đây); ảnh cuối luôn crop Request + Response.
 
 1. Click tab **Proxy** → **HTTP history**.
-2. Click ô **Search** (góc phải trên HTTP history) → `Ctrl+A` → gõ/paste **URL/path substring unique** (vd `6206ed20-…/exemption?dependent_id=b4d11440`; xem mục filter bên dưới).
+2. Click ô **Search** (góc phải trên HTTP history) → `Ctrl+A` → gõ/paste **URL/path hoặc Host substring** (vd `6206ed20-…/exemption?dependent_id=b4d11440`; xem mục filter bên dưới).
 3. Click đúng row trong bảng (row khớp duy nhất) → Request/Response hiện request cần chụp.
 4. Click ô **Search** dưới đáy **Response** (hoặc Request) → gõ anchor (vd `X-Amz-Expires=30`) → `Enter` → Burp highlight + báo `1 match`.
 5. Chụp: `shot_window.ps1 -ProcessName BurpSuite -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-history.png"` để có PNG 1936x1048 (khuyến nghị), hoặc `app.getScreenshot()` (1280x688) nếu chỉ cần nhanh.
@@ -85,8 +85,8 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 
 ### Lệnh mẫu
 - Đảm bảo Burp chạy: `burp_ui.ps1 -Action ensure`
-- Chụp HTTP history: `burp_ui.ps1 -Action history -Search "<URL/path substring unique>" -RowIndex 1 -Find "<anchor>" -Pane response -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-history.png"`
-- Kiểu Repeater (chỉ request idempotent): `burp_ui.ps1 -Action repeater -Search "<URL/path substring unique>" -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
+- Chụp HTTP history: `burp_ui.ps1 -Action history -Search "<URL/path hoặc Host substring>" -RowIndex 1 -Find "<anchor>" -Pane response -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-history.png"` (filter khớp nhiều row → tăng `-RowIndex`, row = vị trí trong danh sách sort `#` tăng dần).
+- Kiểu Repeater (chỉ request idempotent): `burp_ui.ps1 -Action repeater -Search "<URL/path hoặc Host substring>" -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
 - Chụp lại tab Repeater đã có response (không Send): `burp_ui.ps1 -Action repeater -SkipSend -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
 - Nhiều ảnh: `-Action batch -PlanFile plan.json`.
 - Request chưa có trong HTTP history: gửi qua Burp (`send_via_burp` hoặc `curl -x http://127.0.0.1:8080 -k`) — nếu cần chụp nhiều request, gửi request cần chụp sau cùng.
@@ -136,7 +136,7 @@ Extension chính thức **MCP Server** (BApp Store) chạy HTTP endpoint cho Bur
 - curl/requests qua Burp báo `Unsupported HTTP version (2.0)` → verify bằng curl trực tiếp/IAB (không cần Burp); khi viết report, replay các request chính qua Burp bằng browser-use IAB hoặc Playwright (Chromium) qua Burp (hoặc `curl --http1.1 -x ...`) để có evidence + ảnh Repeater.
 - Browser-use/IAB không mở được hoặc không có trong session → fallback `burp_browser` với `headless=True`, hoặc báo người dùng; **không** tự mở Chrome/Edge cá nhân hay cửa sổ trình duyệt trên desktop của họ.
 - `send_via_burp` báo lỗi SSL/CA (Burp cài lại hoặc đổi cert) → mở `http://burp` bằng browser đã qua proxy, tải cert và ghi đè `scripts\burp-ca.pem`; hoặc dùng `curl -x http://127.0.0.1:8080 -k` để ra verdict rồi gửi lại qua Burp khi chụp ảnh.
-- `-Search "<chuỗi>"` không lọc được row → ô Search HTTP history chỉ khớp URL/path (không khớp header/body); dùng URL/path substring unique (vd path + tham số), hoặc `-Find` trong viewer.
+- `-Search "<chuỗi>"` không lọc được row → ô Search HTTP history khớp URL/path + Host (không khớp header khác/body); dùng URL/path hoặc Host substring (khớp nhiều row thì `-RowIndex`), hoặc `-Find` trong viewer.
 - `Computer Use is unavailable for this node_repl session` → session đang chạy được mở trước khi bật plugin `computer-use`; mở session mới (hoặc reload ZCode) rồi thử lại.
 - `Burp dang chay nhung port 8080 chua listen` → Burp đang ở màn hình chọn project/chưa Start proxy; chọn Temporary project + Start Burp rồi chạy lại (script không tự mở thêm instance khi Burp đã chạy).
 - Ảnh ra desktop trắng / "The handle is invalid" / `Khong dua duoc cua so Burp len foreground` → màn hình đang khoá hoặc cửa sổ khác đang focus; nhờ người dùng mở khoá/bấm vào Burp rồi chạy lại.

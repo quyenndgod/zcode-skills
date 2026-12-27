@@ -5,6 +5,7 @@ Kiem tra: anh crop co tieu de 2 pane ("Request"/"Response") + cac token bang chu
 (method, path base, status code, anchor) khong. CHI la pre-check bo sung:
   - KHONG thay Read-verify (van Read 1 lan + --approve).
   - KHONG auto-approve; OCR doc thieu/khong chac -> anh van o "cho duyet" (cropped).
+  - burp_capture.py --approve bi chan khi ocr_ok=False (tru khi them --ocr-allow-missing), Read-verify la quyet dinh cuoi.
   - Goi y: required = titles + method + path base; optional = status code + anchor.
 
 Cai Tesseract tren Windows: `winget install UB-Mannheim.TesseractOCR`
