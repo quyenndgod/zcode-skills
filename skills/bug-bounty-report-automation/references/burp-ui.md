@@ -78,13 +78,14 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 — 1 process PowerShell, 1 lần focus, không khởi động lại cho từng ảnh.
 - Chạy batch nhiều ảnh thì **Read-verify ảnh đầu tiên ngay** (trước khi tin các ảnh còn lại): tách task đầu ra plan riêng hoặc chạy `-Action history` cho ảnh đầu; sai thì sửa filter/index/`-Find` rồi mới chạy phần còn lại.
 - Restart Burp (temp project: history mất khi restart) **trước** lượt chụp cuối để history sạch & giải phóng bộ nhớ — đừng restart sau khi đã chụp.
-- (Tuỳ chọn) `scripts/burp_capture.py <spec.json>` — spec list task `{"out","filter","row"?,"find"?,"pane"?,"source"?,"crop"?}` (out/filter tính từ thư mục spec): MCP precheck (đếm row khớp URL/path — lỗi nếu `row` > số row — in method/status) → `burp_ui.ps1 -Action batch`/`repeater` → crop preset → `check_shot`; >1 task thì **dừng sau ảnh đầu** (gate Read-verify → chạy lại `--after-first-verify`); không ghi đè file đã có (`--force` mới ghi đè); `--list` chỉ in row khớp; `--no-mcp` bỏ precheck.
+- (Tuỳ chọn) `scripts/burp_capture.py <spec.json>` — spec list task `{"out","filter","row"?,"find"?,"pane"?,"source"?,"crop"?}` (out/filter tính từ thư mục spec): MCP precheck chỉ trên task cần chụp (đếm row khớp URL/path — lỗi nếu `row` > số row — in method/status) → `burp_ui.ps1 -Action batch`/`repeater` ghi raw `evidence/raw/<stem>_raw.png` (batch dừng ngay nếu 1 task lỗi crop/check) → crop preset `evidence/crops/<stem>.png` → `check_shot`; state `evidence/capture_state.json` (pending → captured → cropped → verified); ảnh chỉ được copy vào `screenshots/` khi `--approve <số/tên>` sau Read-verify; `--recrop` crop lại từ raw (xoá ảnh cũ khỏi screenshots/, không chụp lại); >1 task thì **dừng sau ảnh đầu** (gate Read-verify); `--list` chỉ in row khớp; `--no-mcp` bỏ precheck; `--force` xoá state+file làm lại; `--after-first-verify` là alias cũ (bỏ gate).
 - **Preflight (nên chạy) trước lượt chụp**: `python scripts/preflight.py <REPORT_DIR>` — check Burp/8080/CA/MCP 9876/cửa sổ 1936x1048/RAM + backup `screenshots/`.
 
 ### Lệnh mẫu
 - Đảm bảo Burp chạy: `burp_ui.ps1 -Action ensure`
 - Chụp HTTP history: `burp_ui.ps1 -Action history -Search "<URL/path substring unique>" -RowIndex 1 -Find "<anchor>" -Pane response -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-history.png"`
 - Kiểu Repeater (chỉ request idempotent): `burp_ui.ps1 -Action repeater -Search "<URL/path substring unique>" -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
+- Chụp lại tab Repeater đã có response (không Send): `burp_ui.ps1 -Action repeater -SkipSend -Out "<REPORT_DIR>\screenshots\buoc-<N>-burp-repeater.png"`.
 - Nhiều ảnh: `-Action batch -PlanFile plan.json`.
 - Request chưa có trong HTTP history: gửi qua Burp (`send_via_burp` hoặc `curl -x http://127.0.0.1:8080 -k`) — nếu cần chụp nhiều request, gửi request cần chụp sau cùng.
 - Nguồn chụp: Repeater hoặc HTTP history (đúng request); ảnh cuối luôn **crop Request + Response** (xem mục Crop).
@@ -107,6 +108,8 @@ Extension chính thức **MCP Server** (BApp Store) chạy HTTP endpoint cho Bur
 
 ### Xử lý tình huống
 - **Ảnh chụp ra sai request** (filter trống/chọn nhầm row): Read ảnh verify (method/path/x-request-id) → chụp lại bằng CUA (ổn định hơn) hoặc chỉnh toạ độ profile; không nhận ảnh chỉ vì thấy status 200.
+- `Save-Shot`/`shot_window` báo `khong phai foreground` hoặc `!= 1936x1048`: cửa sổ Burp bị cua so khac che / chưa maximize — đưa Burp lên foreground + maximize rồi chạy lại; script **không lưu ảnh sai**.
+- Chụp lại ảnh Repeater đã có response mà không muốn re-send: `burp_ui.ps1 -Action repeater -SkipSend -Out ...` (chỉ sang tab Repeater hiện tại + Find + chụp, không Ctrl+R/Send) hoặc `burp_capture.py --recrop` từ raw.
 - Ảnh ra trùng dòng trước / không đổi selection: `-RowIndex` vượt quá số dòng hiển thị (bảng chỉ ~3 dòng) hoặc sort bị đổi → dùng filter substring unique hơn, click cột `#` để sort lại, hoặc CUA chọn dòng; verify bằng nội dung ảnh.
 - Ảnh thiếu body / `Location` (pane bị cuộn vì Cookie/Set-Cookie dài): `-Find "<anchor>" -Pane request|response` trước khi chụp (vd `email_otp`, `Location`).
 - Burp treo/crash OOM khi HTTP history lớn (hàng nghìn dòng): restart Burp (temp project mất history) → chụp lại; phòng ngừa: không cho browser đi qua Burp cả chuỗi (xem `evidence-guide.md` mục "Chuỗi nhiều bước: giữ HTTP history nhỏ").

@@ -13,7 +13,8 @@ param(
   [string]$Pane = "response",
   [string]$PlanFile = "",
   [switch]$NoFocus,
-  [switch]$Restore
+  [switch]$Restore,
+  [switch]$SkipSend
 )
 # Dieu khien cua so Burp Suite (Windows) + chup anh cua so.
 # Toa do X,Y la toa do TUONG DOI so voi goc tren-trai cua cua so Burp khi maximize.
@@ -23,6 +24,10 @@ param(
 #   Luu y (Burp 2026.7.3): o Search HTTP history chi khop URL/path (KHONG khop header/body) ->
 #   dat URL/path substring unique (vd path + tham so dac trung) de loc con dung row; verify lai
 #   request trong anh (method/path/x-request-id) truoc khi nhan.
+# -Action repeater -SkipSend: chi sang tab Repeater dang mo + Find + chup, KHONG Ctrl+R/Send
+#   (dung khi chup lai tab da co response - tranh re-send lam doi response).
+# Save-Shot tu kiem tra: cua so Burp phai la foreground + dung 1936x1048, va con foreground sau CopyFromScreen;
+#   sai -> throw, KHONG luu anh.
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -150,14 +155,31 @@ function Get-Rect([IntPtr]$h) {
 }
 function Save-Shot([string]$path) {
   $p = Get-Burp
-  $r = Get-Rect $p.MainWindowHandle
+  $h2 = $p.MainWindowHandle
+  # Xac nhan Burp la foreground + dung 1936x1048 (profile toa do) truoc khi chup
+  if ([BurpWin]::GetForegroundWindow() -ne $h2) {
+    [BurpWin]::SetForegroundWindow($h2) | Out-Null
+    Start-Sleep -Milliseconds 250
+  }
+  if ([BurpWin]::GetForegroundWindow() -ne $h2) {
+    throw "Cua so Burp khong phai foreground khi chup (bi cua so khac chiem focus) - khong luu anh sai. Dua Burp len foreground roi chay lai."
+  }
+  $r = Get-Rect $h2
   $w = $r.R - $r.L; $ht = $r.B - $r.T
+  if ($w -ne 1936 -or $ht -ne 1048) {
+    throw "Cua so Burp ${w}x${ht} != 1936x1048 (profile toa do chua calibrate) - maximize cua so roi chay lai."
+  }
   $bmp = New-Object System.Drawing.Bitmap($w, $ht)
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   try {
     $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
   } catch {
     throw "Khong chup duoc man hinh (Windows session co the dang bi khoa/lock hoac khong co desktop). Mo khoa man hinh roi chay lai."
+  }
+  # Kiem tra lai foreground sau khi copy - neu focus bi chiem giua chung -> khong luu anh
+  if ([BurpWin]::GetForegroundWindow() -ne $h2) {
+    $g.Dispose(); $bmp.Dispose()
+    throw "Mat foreground trong luc chup (cua so khac chiem focus) - khong luu anh; chay lai."
   }
   $dir = Split-Path -Parent $path
   if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -326,21 +348,27 @@ try {
     "repeater" {
       # Proxy -> HTTP history -> (loc -Search) -> chon dong thu -RowIndex -> Ctrl+R (Send to Repeater)
       # -> Repeater tab -> Send -> chup
-      Click-Rel $script:C.ProxyTabX $script:C.ProxyTabY
-      Start-Sleep -Milliseconds 700
-      Click-Rel $script:C.HttpHistoryX $script:C.HttpHistoryY
-      Start-Sleep -Milliseconds 700
-      if ($Search) { Set-HistoryFilter $Search }
-      $ry = $script:C.RowY + (($RowIndex - 1) * $script:C.RowStep)
-      Click-Rel $script:C.RowX $ry
-      Start-Sleep -Milliseconds 700
-      Send-Combo 0x52 0x11   # Ctrl+R = Send to Repeater
-      Start-Sleep -Milliseconds 1200
-      if ($Search) { Clear-HistoryFilter }
+      # -SkipSend: BO QUA buoc history/Ctrl+R/Send - chi sang tab Repeater dang mo + Find + chup
+      # (chup lai tab da co response, khong re-send).
+      if (-not $SkipSend) {
+        Click-Rel $script:C.ProxyTabX $script:C.ProxyTabY
+        Start-Sleep -Milliseconds 700
+        Click-Rel $script:C.HttpHistoryX $script:C.HttpHistoryY
+        Start-Sleep -Milliseconds 700
+        if ($Search) { Set-HistoryFilter $Search }
+        $ry = $script:C.RowY + (($RowIndex - 1) * $script:C.RowStep)
+        Click-Rel $script:C.RowX $ry
+        Start-Sleep -Milliseconds 700
+        Send-Combo 0x52 0x11   # Ctrl+R = Send to Repeater
+        Start-Sleep -Milliseconds 1200
+        if ($Search) { Clear-HistoryFilter }
+      }
       Click-Rel $script:C.RepeaterTabX $script:C.RepeaterTabY
       Start-Sleep -Milliseconds 900
-      Click-Rel $script:C.SendX $script:C.SendY
-      Start-Sleep -Milliseconds $WaitMs
+      if (-not $SkipSend) {
+        Click-Rel $script:C.SendX $script:C.SendY
+        Start-Sleep -Milliseconds $WaitMs
+      }
       if ($Find) { Set-ViewerSearch $Find $Pane }
       if ($Find) { Start-Sleep -Milliseconds 500 }
       Write-Output (Save-Shot $Out)

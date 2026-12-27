@@ -180,12 +180,13 @@ def annotate(src_png: str | Path, rects, out_png: str | Path | None = None, colo
     return out_png
 
 
-def crop_shot(src_png: str | Path, box, out_png: str | Path | None = None):
+def crop_shot(src_png: str | Path, box, out_png: str | Path | None = None, min_w: int = 300, min_h: int = 150):
     """Crop anh chup cua so Burp lay phan Request + Response (2 pane) lam anh evidence.
 
     box = (x1, y1, x2, y2) tinh bang pixel tren anh goc (vd anh full-res 1936x1048),
     HOAC ten preset trong CROP_BOXES: "history" (HTTP history viewer) | "repeater" (tab Repeater).
     Preset chi dung cho anh full-res 1936x1048 (sai kich thuoc -> ValueError, do lai box/truyen tuple).
+    Box vuot bien anh hoac vung crop qua nho (< min_w x min_h) -> ValueError (KHONG clamp am tham).
     Vung giu: tieu de Request/Response + thanh tab Pretty/Raw/Hex + noi dung request/response;
     bo bang HTTP history/Repeater tab bar, cot Inspector, status bar.
     Tra ve duong dan file anh da crop (ghi de src neu out_png=None).
@@ -205,10 +206,15 @@ def crop_shot(src_png: str | Path, box, out_png: str | Path | None = None):
             )
         box = CROP_BOXES[key]
     x1, y1, x2, y2 = (int(v) for v in box)
-    x1, x2 = max(0, min(x1, w)), max(0, min(x2, w))
-    y1, y2 = max(0, min(y1, h)), max(0, min(y2, h))
-    if x2 <= x1 or y2 <= y1:
-        raise ValueError(f"crop_shot: box khong hop le {box} (anh {w}x{h})")
+    if x1 < 0 or y1 < 0 or x2 > w or y2 > h:
+        raise ValueError(
+            f"crop_shot: box {tuple(int(v) for v in box)} vuot bien anh {w}x{h} (khong clamp am tham) — "
+            "do lai box hoac dung preset cho dung kich thuoc"
+        )
+    if x2 - x1 < min_w or y2 - y1 < min_h:
+        raise ValueError(
+            f"crop_shot: vung crop {x2 - x1}x{y2 - y1} qua nho (min {min_w}x{min_h}) — box sai?"
+        )
     img.crop((x1, y1, x2, y2)).save(out_png)
     return out_png
 

@@ -15,14 +15,17 @@
 # -Rect "x1,y1,x2,y2": toa do (pixel vat ly) tuong doi so voi goc tren-trai cua cua so (giong box cua
 # evidence.crop_shot tren anh full-res): chup thang vung pane Request + Response, khong can crop sau. Vd
 # history "4,250,1570,990", repeater "4,180,1570,968" (Burp Pro 2026.7.3 maximized 1936x1048).
-# Script dua cua so len foreground, chup dung vung cua so bang CopyFromScreen -> PNG nguyen ban.
+# -ExpectSize "1936x1048": tu choi chup neu kich thuoc cua so khac (vd canh bao chua maximize dung).
+# Script xac minh cua so dich la foreground ngay truoc/sau CopyFromScreen: neu cua so khac chiem focus
+# -> bao loi, KHONG luu file PNG sai.
 param(
   [Parameter(Mandatory=$true)][string]$Out,
   [string]$TitleLike = "",
   [string]$ProcessName = "",
   [long]$Hwnd = 0,
   [int]$DelayMs = 600,
-  [string]$Rect = ""
+  [string]$Rect = "",
+  [string]$ExpectSize = ""
 )
 
 Add-Type -AssemblyName System.Drawing
@@ -35,6 +38,7 @@ public class W32Shot {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 }
@@ -61,17 +65,30 @@ if ($Hwnd -eq 0) {
 
 $h = [IntPtr]$Hwnd
 # Chi restore neu cua so dang minimize; cua so dang maximize thi GIU NGUYEN maximize
-# (ShowWindow SW_RESTORE tren cua so maximize se dua ve kich thuoc normal — vd 640x480 — lam hong anh 1936x1048).
+# (ShowWindow SW_RESTORE tren cua so maximize se dua ve kich thuoc normal - vd 640x480 - lam hong anh 1936x1048).
 if ([W32Shot]::IsIconic($h)) { [W32Shot]::ShowWindow($h, 9) | Out-Null }   # SW_RESTORE
 [W32Shot]::SetForegroundWindow($h) | Out-Null
 [W32Shot]::BringWindowToTop($h) | Out-Null
 Start-Sleep -Milliseconds $DelayMs
+
+# Xac nhan cua so dich la foreground truoc khi chup (cua so khac chiem focus -> khong chup/luu file sai)
+$fgOk = $false
+for ($i = 0; $i -lt 3; $i++) {
+  if ([W32Shot]::GetForegroundWindow() -eq $h) { $fgOk = $true; break }
+  [W32Shot]::SetForegroundWindow($h) | Out-Null
+  [W32Shot]::BringWindowToTop($h) | Out-Null
+  Start-Sleep -Milliseconds 300
+}
+if (-not $fgOk) { Write-Error "cua so dich khong phai foreground (bi cua so khac chiem focus) - khong chup/luu anh"; exit 1 }
 
 $r = New-Object W32Shot+RECT
 [W32Shot]::GetWindowRect($h, [ref]$r) | Out-Null
 $w = $r.Right - $r.Left
 $hh = $r.Bottom - $r.Top
 if ($w -le 0 -or $hh -le 0) { Write-Error "bad window rect ${w}x${hh}"; exit 1 }
+if ($ExpectSize -ne "" -and ("${w}x${hh}") -ne $ExpectSize.Trim().ToLower()) {
+  Write-Error "cua so ${w}x${hh} != $ExpectSize - khong chup (maximize dung kich thuoc roi chay lai)"; exit 1
+}
 
 $dir = Split-Path -Parent $Out
 if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
@@ -90,6 +107,12 @@ $outW = $rx2 - $rx1; $outH = $ry2 - $ry1
 $bmp = New-Object System.Drawing.Bitmap($outW, $outH)
 $g = [System.Drawing.Graphics]::FromImage($bmp)
 $g.CopyFromScreen(($r.Left + $rx1), ($r.Top + $ry1), 0, 0, (New-Object System.Drawing.Size($outW, $outH)))
+# Kiem tra lai foreground sau khi copy - neu focus bi chiem giua chung -> huy, khong luu anh
+if ([W32Shot]::GetForegroundWindow() -ne $h) {
+  $g.Dispose(); $bmp.Dispose()
+  Write-Error "mat foreground trong luc chup (cua so khac chiem focus) - khong luu anh; chay lai"
+  exit 1
+}
 $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $bmp.Dispose()
 Write-Output ("saved " + $Out + " " + $outW + "x" + $outH)
