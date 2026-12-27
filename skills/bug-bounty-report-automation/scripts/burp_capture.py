@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,9 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import evidence  # noqa: E402
+import ocr_check  # noqa: E402
+
+OCR_CFG = {"enabled": True, "strict": False, "exe": None, "notified": False}
 
 BURP_UI = SCRIPTS / "burp_ui.ps1"
 MCP_URL = "http://127.0.0.1:9876/mcp"
@@ -188,6 +192,14 @@ def _precheck_task(mcp: McpHttp, task: dict) -> list[str]:
         blob = "\n".join((it.get("request") or "") + "\n" + (it.get("response") or "") for it in src)
         if find not in blob:
             print(f"      [warn] find {find!r} khong co trong ~5k dau cua {len(src)} row khop (co the nam duoi phan cuon / trong row khac)")
+    # luu expect cho OCR pre-check: method/path/status cua row du kien
+    try:
+        pick = src[int(task.get("row") or 1) - 1]
+    except Exception:
+        pick = src[0]
+    m, p, s = _req_line(pick)
+    mc = re.search(r"\b(\d{3})\b", s or "")
+    task["_expect"] = {"method": m, "path": p, "status_code": mc.group(1) if mc else ""}
     return problems
 
 
@@ -286,8 +298,35 @@ def _effective(t: dict, state: dict) -> str:
     return "pending"
 
 
+def _ocr_tokens(t: dict, state: dict) -> tuple[list[str], list[str]]:
+    """Token OCR: required = Request, Response, method, path base; optional = status code, find anchor."""
+    e = _entry(state, t)
+    exp = t.get("_expect") or {}
+    method = exp.get("method") or e.get("expect_method", "")
+    path = exp.get("path") or e.get("expect_path", "")
+    code = exp.get("status_code") or e.get("expect_status", "")
+    required = ["Request", "Response"]
+    if method:
+        required.append(method)
+    base = (path or "").split("?")[0].strip()
+    if base and base != "/":
+        required.append(base)
+    else:
+        f = (t.get("filter") or "").split("?")[0].strip()
+        if f.startswith("/") and len(f) > 1:
+            required.append(f)
+    optional = []
+    if code:
+        optional.append(code)
+    if t.get("find"):
+        optional.append(str(t["find"]))
+    required = list(dict.fromkeys([x for x in required if x]))
+    optional = list(dict.fromkeys([x for x in optional if x]))
+    return required, optional
+
+
 def _do_crop(t: dict, state: dict, spec_dir: Path) -> list[str]:
-    """raw -> crop staging -> check_shot; set state cropped. Tra list error."""
+    """raw -> crop staging -> check_shot -> OCR pre-check (Tesseract neu co); set state cropped."""
     if not t["_raw"].exists():
         return [f"task #{t['_idx']} ({t['out']}): khong co raw {t['_raw']} — chup truoc"]
     crop = t.get("crop", "default")
@@ -311,7 +350,41 @@ def _do_crop(t: dict, state: dict, spec_dir: Path) -> list[str]:
         msg = f"task #{t['_idx']} ({t['out']}): check_shot FAIL: {info['reason']}"
         _set_state(state, spec_dir, t, error=msg, error_step="check", crop_ms=ms)
         return [msg]
-    _set_state(state, spec_dir, t, status="cropped", error="", error_step="", crop_ms=ms)
+
+    # OCR pre-check (bo sung, KHONG thay Read-verify / khong auto-approve)
+    osc = {"ocr_ok": None, "ocr_missing": "", "ocr_optional_missing": "", "ocr_ms": None}
+    if OCR_CFG["enabled"]:
+        exe = OCR_CFG.get("exe")
+        if exe is None:
+            exe = ocr_check.find_tesseract() or ""
+            OCR_CFG["exe"] = exe
+        if exe:
+            req, opt = _ocr_tokens(t, state)
+            rec = ocr_check.check_crop(t["_crop"], req, opt, exe=exe)
+            osc = {
+                "ocr_ok": bool(rec.get("ok")),
+                "ocr_missing": ",".join(rec.get("missing_required", [])),
+                "ocr_optional_missing": ",".join(rec.get("missing_optional", [])),
+                "ocr_ms": rec.get("ms"),
+            }
+            if rec.get("ok"):
+                line = f"  [ocr] #{t['_idx']}: OK ({rec.get('ms')} ms)"
+                if rec.get("missing_optional"):
+                    line += f" — optional thieu: {rec['missing_optional']}"
+                print(line)
+            else:
+                print(f"  [ocr] #{t['_idx']}: THIEU bat buoc {rec.get('missing_required')} "
+                      f"(optional thieu: {rec.get('missing_optional')}) {rec.get('error', '')}".rstrip())
+        elif not OCR_CFG.get("notified"):
+            print("  [ocr] khong thay tesseract.exe — bo qua OCR pre-check (cai: winget install UB-Mannheim.TesseractOCR)")
+            OCR_CFG["notified"] = True
+
+    if OCR_CFG["enabled"] and OCR_CFG["strict"] and osc["ocr_ok"] is False:
+        msg = f"task #{t['_idx']} ({t['out']}): OCR thieu bat buoc: {osc['ocr_missing']}"
+        _set_state(state, spec_dir, t, status="cropped", error=msg, error_step="ocr", crop_ms=ms, **osc)
+        return [msg]
+
+    _set_state(state, spec_dir, t, status="cropped", error="", error_step="", crop_ms=ms, **osc)
     print(f"  [cropped] #{t['_idx']} {t['out']}: {info['width']}x{info['height']} {info['bytes']}B ({ms} ms)")
     return []
 
@@ -346,6 +419,9 @@ def _approve(tasks: list[dict], state: dict, spec_dir: Path, selector: str) -> i
                 rc = 1
                 continue
             t["_out"].parent.mkdir(parents=True, exist_ok=True)
+            if _entry(state, t).get("ocr_ok") is False:
+                print(f"[approve] luu y #{t['_idx']}: OCR thieu bat buoc "
+                      f"({_entry(state, t).get('ocr_missing')}) — Read-verify la quyet dinh cuoi")
             shutil.copyfile(t["_crop"], t["_out"])
             _set_state(state, spec_dir, t, status="verified", error="", error_step="")
             print(f"[verified] #{t['_idx']} -> {t['out']}")
@@ -455,6 +531,10 @@ def _print_summary(tasks: list[dict], state: dict):
             d.append(f"capture {e['capture_ms']}ms")
         if e.get("crop_ms"):
             d.append(f"crop {e['crop_ms']}ms")
+        if e.get("ocr_ok") is True:
+            d.append(f"OCR ok {e.get('ocr_ms', '')}ms")
+        elif e.get("ocr_ok") is False:
+            d.append(f"OCR-THIEU:{e.get('ocr_missing') or '?'}")
         extra = f" | ERROR: {e.get('error')}" if e.get("error") else ""
         print(f"  #{t['_idx']} [{eff}] {t['out']}" + (f" ({', '.join(d)})" if d else "") + extra)
 
@@ -469,7 +549,12 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="xoa state + raw/crop/out cua cac task -> lam lai tu dau")
     ap.add_argument("--approve", default="", help="danh dau da Read-verify: so (1) / ten file / out path; nhieu: 1,2")
     ap.add_argument("--recrop", action="store_true", help="crop lai tu raw (khong chup lai; xoa anh cu neu co)")
+    ap.add_argument("--no-ocr", action="store_true", help="tat OCR pre-check (Tesseract) sau crop")
+    ap.add_argument("--ocr-strict", action="store_true", help="OCR thieu token bat buoc -> coi nhu loi (dung batch)")
     args = ap.parse_args()
+
+    OCR_CFG["enabled"] = not args.no_ocr
+    OCR_CFG["strict"] = args.ocr_strict
 
     spec_path = Path(args.spec)
     tasks, spec_dir = _load_tasks(spec_path)
@@ -563,6 +648,11 @@ def main() -> int:
             for t in capture_tasks:
                 print(f"precheck task #{t['_idx']}: {t['out']}")
                 probs += [f"task #{t['_idx']}: {p}" for p in _precheck_task(mcp, t)]
+                if t.get("_expect"):
+                    _set_state(state, spec_dir, t,
+                               expect_method=t["_expect"].get("method", ""),
+                               expect_path=t["_expect"].get("path", ""),
+                               expect_status=t["_expect"].get("status_code", ""))
             if probs:
                 print("\n[LOI] precheck:")
                 for p in probs:

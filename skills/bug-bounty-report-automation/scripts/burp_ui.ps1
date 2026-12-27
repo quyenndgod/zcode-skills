@@ -85,6 +85,13 @@ function Force-Foreground([IntPtr]$h) {
   Start-Sleep -Milliseconds 400
   [BurpWin]::ShowWindow($h, 3) | Out-Null
   Start-Sleep -Milliseconds 800
+  # ShowWindow(3) co the animate cham khi Burp ban -> doi cua so maximize dung 1936x1048 truoc khi click
+  $waitUntil = (Get-Date).AddSeconds(4)
+  do {
+    $rr = Get-Rect $h
+    if (($rr.R - $rr.L) -eq 1936 -and ($rr.B - $rr.T) -eq 1048) { break }
+    Start-Sleep -Milliseconds 150
+  } while ((Get-Date) -lt $waitUntil)
   [BurpWin]::SetForegroundWindow($h) | Out-Null
   Start-Sleep -Milliseconds 300
   $usedAlt = $false
@@ -290,6 +297,9 @@ if (-not $NoFocus) {
 $rNow = Get-Rect $h
 $script:W = $rNow.R - $rNow.L
 $script:H = $rNow.B - $rNow.T
+if ($script:W -ne 1936 -or $script:H -ne 1048) {
+  throw "Cua so Burp $($script:W)x$($script:H) != 1936x1048 (profile toa do chua calibrate) - maximize cua so roi chay lai."
+}
 $script:C = Get-Profile $script:W $script:H
 
 $defaultOut = Join-Path $PSScriptRoot "..\shots\burp.png"
