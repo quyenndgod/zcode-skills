@@ -20,9 +20,14 @@ param(
 # Toa do X,Y la toa do TUONG DOI so voi goc tren-trai cua cua so Burp khi maximize.
 # Hai profile toa do: man 1936x1048 (do tren man hien tai) va 1366x768.
 # -Action batch -PlanFile plan.json: chay nhieu anh trong 1 lan (moi task: filter,row,find,pane,out).
+# -RowIndex (history/repeater/batch) = vi tri trong danh sach da loc, sort theo cot `#` TANG DAN
+#   (cu nhat truoc; khop thu tu MCP get_proxy_http_history cu->moi). Chon dong bang keyboard:
+#   click header URL roi header `#` (sort # asc), wheel bang len top, click dong dau, Down (row-1) lan.
+#   Khong click toa do RowY+(row-1)*RowStep nua: bang HTTP history chi hien ~3 dong, row>3 se
+#   click vao viewer (selection cu giu nguyen, im lang) - da gap 27/12/2026 voi filter host 59 dong.
 # -Find "text" [-Pane response|request]: dung o Search cua message viewer de Burp tu cuon toi dong evidence.
-#   Luu y (Burp 2026.7.3): o Search HTTP history chi khop URL/path (KHONG khop header/body) ->
-#   dat URL/path substring unique (vd path + tham so dac trung) de loc con dung row; verify lai
+#   Luu y (Burp 2026.7.3): o Search HTTP history khop URL/path + host (KHONG khop header/body khac) ->
+#   dat URL/path (hoac host) substring du hep de loc dung row; verify lai
 #   request trong anh (method/path/x-request-id) truoc khi nhan.
 # -Action repeater -SkipSend: chi sang tab Repeater dang mo + Find + chup, KHONG Ctrl+R/Send
 #   (dung khi chup lai tab da co response - tranh re-send lam doi response).
@@ -62,8 +67,11 @@ public class BurpWin {
 # --- Hai bo toa do (tuong doi theo cua so Burp maximize) ---
 $Profiles = @{
   # 1936x1048: SearchBoxY=132, RowY=190 (do lai tren Burp 2026.7.3: o Search y~120-144; header ban y~153-179; row dau bat dau ~180)
-  "1936x1048" = @{ ProxyTabX=187; ProxyTabY=54; HttpHistoryX=120; HttpHistoryY=91; RowX=600; RowY=190; RowStep=19; SendX=48; SendY=141; RepeaterTabX=300; RepeaterTabY=55; ViewerBottom=68 }
-  "1366x768"  = @{ ProxyTabX=212; ProxyTabY=56; HttpHistoryX=118; HttpHistoryY=128; RowX=300; RowY=207; RowStep=19; SendX=48; SendY=180; RepeaterTabX=378; RepeaterTabY=56; ViewerBottom=68 }
+  # SortNumX=22/SortOtherX=170/SortColY=168: header cot `#` (≈x=22) va cot URL (≈x=170) o hang header (~y=168), do tren anh 27/12/2026.
+  # RowX/RowY van la dong dau tien cua bang (dung cho click sau khi da sort # asc + wheel len top).
+  "1936x1048" = @{ ProxyTabX=187; ProxyTabY=54; HttpHistoryX=120; HttpHistoryY=91; RowX=600; RowY=190; RowStep=19; SendX=48; SendY=141; RepeaterTabX=300; RepeaterTabY=55; ViewerBottom=68; SortNumX=22; SortOtherX=170; SortColY=168 }
+  # 1366x768: SortNumX/SortOtherX/SortColY CHUA calibrate (chi la uoc luong) - do lai neu dung profile nay.
+  "1366x768"  = @{ ProxyTabX=212; ProxyTabY=56; HttpHistoryX=118; HttpHistoryY=128; RowX=300; RowY=207; RowStep=19; SendX=48; SendY=180; RepeaterTabX=378; RepeaterTabY=56; ViewerBottom=68; SortNumX=18; SortOtherX=110; SortColY=185 }
 }
 
 function Get-Profile([int]$w, [int]$ht) {
@@ -221,6 +229,51 @@ function Clear-HistoryFilter {
   Send-Combo 0x08        # Backspace
   Start-Sleep -Milliseconds 500
 }
+function Send-Key([int]$vk, [int]$times = 1, [int]$gapMs = 45) {
+  for ($i = 0; $i -lt $times; $i++) {
+    [BurpWin]::keybd_event([byte]$vk, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 25
+    [BurpWin]::keybd_event([byte]$vk, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds $gapMs
+  }
+}
+function Sort-HistoryByNumber {
+  # Sort HTTP history theo cot `#` TANG DAN (cu nhat -> moi nhat = thu tu MCP history).
+  # Click 1 cot khac (URL) truoc roi click `#`: Burp sort cot moi theo chieu mac dinh = tang dan
+  # (da do 27/12/2026: URL -> # cho arrow ^; click # lan nua se dao chieu).
+  Click-Rel $script:C.SortOtherX $script:C.SortColY
+  Start-Sleep -Milliseconds 350
+  Click-Rel $script:C.SortNumX $script:C.SortColY
+  Start-Sleep -Milliseconds 400
+}
+function Scroll-HistoryTop {
+  # Wheel-up tren bang HTTP history -> ve dong dau tien. Can thiet vi:
+  # - Clear-HistoryFilter + go lai cung filter KHONG reset scroll;
+  # - Ctrl+Home chi toi dong dau *dang thay* (khong phai dau danh sach).
+  $p = Get-Burp
+  $r = Get-Rect $p.MainWindowHandle
+  [BurpWin]::SetCursorPos(($r.L + $script:C.RowX), ($r.T + $script:C.RowY)) | Out-Null
+  Start-Sleep -Milliseconds 120
+  foreach ($i in 1..3) {
+    $dw = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]3600), 0)
+    [BurpWin]::mouse_event(0x0800, 0, 0, $dw, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 120
+  }
+  Start-Sleep -Milliseconds 200
+}
+function Select-HistoryRow([int]$row) {
+  # Chon dong thu $row trong danh sach da loc (sort `#` tang dan) bang keyboard.
+  # Bang chi hien ~3 dong -> click theo toa do RowY+(row-1)*RowStep se truot voi row>3 (im lang).
+  # Cach nay: sort # asc -> wheel len top -> click dong dau -> Down (row-1) lan.
+  if ($row -lt 1) { $row = 1 }
+  Sort-HistoryByNumber
+  Scroll-HistoryTop
+  Click-Rel $script:C.RowX $script:C.RowY
+  Start-Sleep -Milliseconds 200
+  $n = $row - 1
+  if ($n -gt 0) { Send-Key 0x28 $n 45 }   # VK_DOWN = 0x28
+  Start-Sleep -Milliseconds 250
+}
 function Set-ViewerSearch([string]$text, [string]$pane) {
   # Go text vao o Search duoi cung cua Request/Response viewer -> Burp highlight + cuon toi match dau tien
   if ($pane -like "req*") { $sx = $script:C.ReqSearchX } else { $sx = $script:C.RespSearchX }
@@ -311,8 +364,7 @@ function Do-HistoryShot([string]$filter, [int]$row, [string]$find, [string]$pane
   Click-Rel $script:C.HttpHistoryX $script:C.HttpHistoryY
   Start-Sleep -Milliseconds 700
   if ($filter) { Set-HistoryFilter $filter }
-  $ry = $script:C.RowY + (($row - 1) * $script:C.RowStep)
-  Click-Rel $script:C.RowX $ry
+  Select-HistoryRow $row
   Start-Sleep -Milliseconds $WaitMs
   if ($find) { Set-ViewerSearch $find $pane }
   Start-Sleep -Milliseconds 500
@@ -366,8 +418,7 @@ try {
         Click-Rel $script:C.HttpHistoryX $script:C.HttpHistoryY
         Start-Sleep -Milliseconds 700
         if ($Search) { Set-HistoryFilter $Search }
-        $ry = $script:C.RowY + (($RowIndex - 1) * $script:C.RowStep)
-        Click-Rel $script:C.RowX $ry
+        Select-HistoryRow $RowIndex
         Start-Sleep -Milliseconds 700
         Send-Combo 0x52 0x11   # Ctrl+R = Send to Repeater
         Start-Sleep -Milliseconds 1200

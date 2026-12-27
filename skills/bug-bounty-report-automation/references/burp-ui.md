@@ -56,29 +56,31 @@ evidence.crop_shot(RAW_PNG, (x1, y1, x2, y2), OUT_PNG)   # PIL crop
 - Action: `ensure`, `focus`, `history`, `repeater`, `batch`, `wheel`, `shot`, `click`, `rclick`; tuỳ chọn `-Search`, `-RowIndex`, `-Find "<anchor>"` + `-Pane request|response`, `-PlanFile`, `-Out <file.png>`.
 - Toạ độ profile theo bề rộng cửa sổ: 1936x1048 (đã chỉnh cho Burp 2026.7.3: `SearchBoxY=132`, `RowY=190`) và 1366x768 (chưa calibrate lại — kiểm tra nếu dùng).
 
-### Filter HTTP history (Burp 2026.7.3): chỉ khớp URL/path
-- Ô Search trên HTTP history **chỉ khớp URL/path** — nhập UUID header (`x-request-id`, `x-process-id`) hay chuỗi trong body đều ra **0 dòng**.
-- Dùng **URL/path substring unique** làm `-Search`: vd `6206ed20-…/exemption?dependent_id=b4d11440` (path + tham số đặc trưng); nếu nhiều row khớp → `-RowIndex`; nếu vẫn nhiều → chọn thêm tham số/đoạn path dài hơn.
+### Filter HTTP history (Burp 2026.7.3): khớp URL/path + Host
+- Ô Search trên HTTP history khớp **URL/path và Host** — nhập header khác (`x-request-id`, `x-process-id`) hay chuỗi trong body đều ra **0 dòng**. (Đã kiểm 27/12/2026: filter `gw.webinar.ru` ra 59 row của host đó với các path khác nhau.)
+- Ưu tiên substring unique (path + tham số) nếu có; nếu nhiều row cùng path (vd các bước stateful trên `gw.webinar.ru`) → filter theo host + dùng `-RowIndex` (row = vị trí trong danh sách đã lọc, sort cột `#` tăng dần; `burp_ui.ps1` tự sort + chọn bằng keyboard — xem mục dưới).
 - Muốn kiểm header đặc trưng (`x-request-id`): dùng `-Find "<giá trị>" -Pane request` hoặc đọc Request pane trong ảnh; không dựa vào ô Search HTTP history để lọc theo header.
 - Muốn lọc theo header/body thật sự: thử Filter settings của Burp (chưa test trên Burp 2026.7.3) hoặc dùng CUA / `-Find` trong viewer — ô Search không làm được.
 - `-Find "<anchor>"` + `-Pane response|request`: gõ anchor vào ô Search của viewer → Burp highlight + cuộn tới match đầu tiên; chọn anchor là dòng quyết định (field/giá trị cụ thể), không chọn từ chung.
 - Nếu `-Find` không cuộn tới đúng chỗ (layout lạ): `burp_ui.ps1 -Action wheel -X 1000 -Y 800 -Delta -450 -Out "<file>"` rồi `-Action shot -Out "<file>"`.
 
 ### Chọn đúng dòng (RowIndex) & sort — bẫy thường gặp
-- Bảng HTTP history có thể chỉ hiện ~3 dòng (splitter); `-RowIndex N` với N lớn hơn số dòng hiển thị sẽ click vào vùng viewer → **selection không đổi (im lặng)** → ảnh ra dòng cũ. Luôn Read-verify method/path/status/anchor sau khi chụp.
-- Sort: click cột `#` để sắp xếp lại (click lần nữa đảo chiều); sort có thể bị đổi bởi thao tác trước đó → **không giả định "dòng đầu = mới nhất"**. Muốn dòng cụ thể ngoài top: dùng filter substring unique hơn, hoặc chọn đúng dòng bằng CUA rồi `-Action shot` (CUA scroll/click trong bảng nhỏ dễ trượt — không dựa vào).
+- **`-RowIndex` = vị trí trong danh sách đã lọc, sort theo cột `#` TĂNG DẦN (cũ nhất trước) = thứ tự MCP `get_proxy_http_history`.** `burp_ui.ps1` (`Do-HistoryShot` + `repeater`) chọn dòng bằng keyboard: click header URL rồi header `#` (sort `#` asc — đã đo 27/12/2026: click cột khác rồi `#` cho arrow `^`), wheel-up bảng về top, click dòng đầu, rồi `Down (row-1)` lần. Nhờ vậy `row > 3` vẫn chọn đúng dù bảng HTTP history chỉ hiện ~3 dòng (splitter).
+- Bẫy cũ (đã gặp 27/12/2026 với filter `gw.webinar.ru` 59 row): click toạ độ `RowY+(row-1)*RowStep` cho row>3 sẽ trúng viewer → **selection cũ giữ nguyên (im lặng, ảnh sai dòng)**; `Clear-HistoryFilter` + nhập lại đúng filter cũ **không reset scroll**; `Ctrl+Home` chỉ về dòng đầu *đang thấy* (không về đầu danh sách); thao tác trước đó có thể đổi sort sang cột khác (vd `URL`). Vì vậy luôn Read-verify method/path/status/anchor sau khi chụp (OCR pre-check chỉ bổ trợ, không thay Read).
+- HTTP history có thể được session/process khác ghi thêm row trong lúc chụp (27/12/2026: COMDI rows mới xuất hiện sau run webinar); cứ đếm row trong danh sách filter hiện tại + precheck MCP lại ngay trước khi chụp.
 - Cần cuộn pane tới body/`Location`: dùng `-Find "<anchor>" -Pane request|response` (gõ vào ô Search của viewer → Burp highlight + cuộn tới match) — áp dụng khi Cookie/Set-Cookie dài đẩy body/`Location` xuống dưới.
 - Trước khi chọn dòng/chụp: nên precheck bằng Burp MCP (mục dưới) để biết số row khớp filter và method/path/status/anchor của từng row.
+- Toạ độ profile 1936x1048 (đo 27/12/2026): header `#` ≈ `(22,168)`, header URL ≈ `(170,168)`, dòng đầu bảng ≈ `(600,190)`, response search ≈ `(w*0.52, h-68)`, request search ≈ `(w*0.16, h-68)`. Profile 1366x768: `SortNumX/SortOtherX/SortColY` chưa calibrate.
 
 ### Batch nhiều ảnh
-Viết `plan.json` = danh sách `{"filter": "<URL/path substring>", "row": 1, "find": "<anchor>", "pane": "response", "out": "<file>.png"}` rồi chạy:
+Viết `plan.json` = danh sách `{"filter": "<URL/path hoac Host substring>", "row": 1, "find": "<anchor>", "pane": "response", "out": "<file>.png"}` (row = vị trí trong danh sách đã lọc, sort `#` tăng dần / cũ nhất trước) rồi chạy:
 ```powershell
 powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bounty-report-automation\scripts\burp_ui.ps1" -Action batch -PlanFile plan.json
 ```
 — 1 process PowerShell, 1 lần focus, không khởi động lại cho từng ảnh.
 - Chạy batch nhiều ảnh thì **Read-verify ảnh đầu tiên ngay** (trước khi tin các ảnh còn lại): tách task đầu ra plan riêng hoặc chạy `-Action history` cho ảnh đầu; sai thì sửa filter/index/`-Find` rồi mới chạy phần còn lại.
 - Restart Burp (temp project: history mất khi restart) **trước** lượt chụp cuối để history sạch & giải phóng bộ nhớ — đừng restart sau khi đã chụp.
-- (Tuỳ chọn) `scripts/burp_capture.py <spec.json>` — spec list task `{"out","filter","row"?,"find"?,"pane"?,"source"?,"crop"?}` (out/filter tính từ thư mục spec): MCP precheck chỉ trên task cần chụp (đếm row khớp URL/path — lỗi nếu `row` > số row — in method/status) → `burp_ui.ps1 -Action batch`/`repeater` ghi raw `evidence/raw/<stem>_raw.png` (batch dừng ngay nếu 1 task lỗi crop/check) → crop preset `evidence/crops/<stem>.png` → `check_shot`; state `evidence/capture_state.json` (pending → captured → cropped → verified); ảnh chỉ được copy vào `screenshots/` khi `--approve <số/tên>` sau Read-verify; `--recrop` crop lại từ raw (xoá ảnh cũ khỏi screenshots/, không chụp lại); >1 task thì **dừng sau ảnh đầu** (gate Read-verify); `--list` chỉ in row khớp; `--no-mcp` bỏ precheck; `--force` xoá state+file làm lại; `--after-first-verify` là alias cũ (bỏ gate); sau crop tự chạy **OCR pre-check** (Tesseract, nếu có): bắt buộc thấy `Request`/`Response` + method + path base, optional status/anchor → `ocr_ok`/`ocr_missing` trong state (cảnh báo; `--ocr-strict` để dừng batch nếu thiếu; Read-verify vẫn là quyết định cuối).
+- (Tuỳ chọn) `scripts/burp_capture.py <spec.json>` — spec list task `{"out","filter","row"?,"find"?,"pane"?,"source"?,"crop"?}` (out/filter tính từ thư mục spec; row = vị trí trong danh sách đã lọc sort `#` tăng dần): MCP precheck chỉ trên task cần chụp (đếm row khớp URL/path+Host giống UI Search — lỗi nếu 0 row hoặc `row` > số row — in method/status) → `burp_ui.ps1 -Action batch`/`repeater` ghi raw `evidence/raw/<stem>_raw.png` (batch dừng ngay nếu 1 task lỗi crop/check) → crop preset `evidence/crops/<stem>.png` → `check_shot`; state `evidence/capture_state.json` (pending → captured → cropped → verified); ảnh chỉ được copy vào `screenshots/` khi `--approve <số/tên>` sau Read-verify; **`--approve` bị chặn nếu OCR báo thiếu token bắt buộc (`ocr_ok=False`), trừ khi thêm `--ocr-allow-missing`**; `--recrop` crop lại từ raw (xoá ảnh cũ khỏi screenshots/, không chụp lại); >1 task thì **dừng sau ảnh đầu** (gate Read-verify); `--list` chỉ in row khớp; `--no-mcp` bỏ precheck; `--force` xoá state+file làm lại; `--after-first-verify` là alias cũ (bỏ gate); sau crop tự chạy **OCR pre-check** (Tesseract, nếu có): bắt buộc thấy `Request`/`Response` + method + path base, optional status/anchor → `ocr_ok`/`ocr_missing` trong state; `--ocr-strict` coi thiếu là lỗi (dừng batch), mặc định chỉ cảnh báo nhưng vẫn chặn `--approve`; Read-verify là quyết định cuối.
 - **Preflight (nên chạy) trước lượt chụp**: `python scripts/preflight.py <REPORT_DIR>` — check Burp/8080/CA/MCP 9876/cửa sổ 1936x1048/RAM + backup `screenshots/`.
 
 ### Lệnh mẫu
@@ -96,7 +98,7 @@ Extension chính thức **MCP Server** (BApp Store) chạy HTTP endpoint cho Bur
 - Approval (tab MCP): "Require approval for project data access" + "Always allow HTTP history access" (đã tick → đọc history không bị hỏi); "Require approval for HTTP requests" — target lạ sẽ bị hỏi, thêm host vào **Auto-Approved HTTP Targets** nếu muốn tự động (vd host target).
 - **`get_proxy_http_history(count, offset)` / `get_proxy_http_history_regex(regex, count, offset)`** — đọc HTTP history dạng text:
   - Mỗi item chỉ `{request, response, notes}`, **bị cắt còn ~5.000 ký tự** (`... (truncated)`), **không có index/total**; thứ tự **cũ→mới** (offset 0 = cũ nhất); hết item trả `Reached end of items`.
-  - Regex match **cả request + response** (khác ô Search UI chỉ URL/path) → dùng URL/path substring đủ hẹp.
+  - Regex match **cả request + response** (khác ô Search UI khớp URL/path + Host) → dùng URL/path/host substring đủ hẹp; `burp_capture.py` tự lọc lại giống UI (`_ui_match`: request line + Host).
   - Không gọi `count` lớn (không bị chặn: count=100000 trả ~460 KB) — dùng `count` 1–5, tăng `offset` để đếm/định vị; muốn biết tổng thì binary-search offset tới `Reached end of items`.
   - Dùng để **precheck trước khi chụp**: biết số row khớp filter (chọn `-RowIndex` trong số đó) + method/path/status/anchor của từng row → tránh ảnh sai dòng. Raw đầy đủ vẫn chép từ `evidence/*_request.txt` (MCP bị cắt 5k, không làm evidence text).
 - **`create_repeater_tab` / `create_repeater_tab_http2`** — tạo tab Repeater (đặt tên bằng `tabName`) với đúng raw request (`content` HTTP/1.1; hoặc `pseudoHeaders`+`headers`+`requestBody` cho HTTP/2) — **không Send**, body tab trống tới khi bấm Send, không tự chuyển main tab (bấm tab Repeater là tab vừa tạo đang được chọn sẵn). **Chỉ dùng cho request idempotent** (Send lại được); request stateful vẫn chụp từ HTTP history (không Re-send).
@@ -110,14 +112,14 @@ Extension chính thức **MCP Server** (BApp Store) chạy HTTP endpoint cho Bur
 - **Ảnh chụp ra sai request** (filter trống/chọn nhầm row): Read ảnh verify (method/path/x-request-id) → chụp lại bằng CUA (ổn định hơn) hoặc chỉnh toạ độ profile; không nhận ảnh chỉ vì thấy status 200.
 - `Save-Shot`/`shot_window` báo `khong phai foreground` hoặc `!= 1936x1048`: cửa sổ Burp bị cua so khac che / chưa maximize — đưa Burp lên foreground + maximize rồi chạy lại; script **không lưu ảnh sai**.
 - Chụp lại ảnh Repeater đã có response mà không muốn re-send: `burp_ui.ps1 -Action repeater -SkipSend -Out ...` (chỉ sang tab Repeater hiện tại + Find + chụp, không Ctrl+R/Send) hoặc `burp_capture.py --recrop` từ raw.
-- Ảnh ra trùng dòng trước / không đổi selection: `-RowIndex` vượt quá số dòng hiển thị (bảng chỉ ~3 dòng) hoặc sort bị đổi → dùng filter substring unique hơn, click cột `#` để sort lại, hoặc CUA chọn dòng; verify bằng nội dung ảnh.
+- Ảnh ra trùng dòng trước / không đổi selection: `burp_ui.ps1` hiện chọn dòng bằng keyboard (sort `#` asc → wheel top → dòng đầu → `Down row-1`), hết cảnh click trượt; nếu vẫn lệch: kiểm tra sort arrow header `#` có `^` không, filter có khớp đúng host/path không, chạy `burp_capture.py --list` để đối chiếu row; chụp lại bằng CUA nếu layout khác.
 - Ảnh thiếu body / `Location` (pane bị cuộn vì Cookie/Set-Cookie dài): `-Find "<anchor>" -Pane request|response` trước khi chụp (vd `email_otp`, `Location`).
 - Burp treo/crash OOM khi HTTP history lớn (hàng nghìn dòng): restart Burp (temp project mất history) → chụp lại; phòng ngừa: không cho browser đi qua Burp cả chuỗi (xem `evidence-guide.md` mục "Chuỗi nhiều bước: giữ HTTP history nhỏ").
 - MCP không có trong tool list / lỗi kết nối: kiểm tra tab MCP server đang bật + đúng port trong `config.json` (`127.0.0.1:9876`), reload MCP; đọc history bị hỏi approval → tick "Always allow HTTP history access" trong tab MCP.
 - Burp lệch tab/không thấy request → nhờ người dùng bấm đúng request trong Burp rồi chạy `-Action shot -Out "<file>"`, hoặc dùng CUA.
 - Trong lúc script chạy, chuột bị điều khiển — nhắc người dùng không dùng chuột.
 - Ảnh Burp phải đúng cửa sổ Burp: sau khi chụp, Read ảnh để xác nhận; nếu ảnh là cửa sổ khác (người dùng chuyển cửa sổ giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại.
-- `-Search` phải là URL/path substring unique (không dùng header UUID/chuỗi body; không dùng chuỗi match nhiều row).
+- `-Search` là URL/path hoặc Host substring (không dùng header khác/chuỗi body — ra 0 dòng). Filter khớp nhiều row OK nếu `-RowIndex` đúng (precheck MCP `--list` trước; row = vị trí trong danh sách sort `#` tăng dần).
 
 ### Khi Burp UI automation lệch
 - `burp_ui.ps1` có 2 profile toạ độ (chọn theo bề rộng cửa sổ): 1936x1048 (đã chỉnh cho Burp 2026.7.3) và 1366x768; các ô Search được tính theo kích thước cửa sổ. Khi layout khác (DPI/theme/cửa sổ/phiên bản Burp khác):
@@ -125,7 +127,7 @@ Extension chính thức **MCP Server** (BApp Store) chạy HTTP endpoint cho Bur
   - Hoặc `-Action click -X <x> -Y <y>` để bấm toạ độ tương đối đúng; `-Action shot` chụp cửa sổ hiện tại.
   - Chắc chắn nhất: nhờ người dùng bấm đúng tab/request trong Burp rồi chạy `-Action shot -Out "<file>"`; **không** thay bằng ảnh terminal cho bước Burp làm được.
 - Phần còn lại (references, `evidence.py`, `burp_browser.py`, `report_render.py`, `shot_window.ps1`) không gắn máy/target: copy sang máy khác chỉ cần cài dependencies (mục Môi trường trong SKILL) và tạo lại profile.
-- Lưu ý bảng HTTP history: có thể đang sort theo cột khác `#` (vd cột "Par..") → đừng giả định row đầu là mới nhất; luôn lọc bằng URL/path substring rồi chọn `-RowIndex`.
+- Lưu ý bảng HTTP history: có thể đang sort theo cột khác `#` (vd cột "Par..") → `burp_ui.ps1` tự sort lại `#` tăng dần trước khi chọn dòng; nếu tự click tay thì kiểm tra arrow `^` trên header `#`.
 
 ### Lỗi thường gặp
 - `Khong chup duoc man hinh ...` → Windows đang khóa màn hình (lock screen); nhờ người dùng mở khóa rồi chạy lại.

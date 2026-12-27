@@ -7,8 +7,11 @@ Spec JSON (dat canh report, vd evidence/capture_spec.json) = list task:
    "filter": "exemption?dependent_id=b4d11440", "row": 1,
    "find": "X-Amz-Expires=30", "pane": "response"}
 ]
-- filter = URL/path substring unique (o Search HTTP history chi khop URL/path), giong plan cua burp_ui.ps1.
-- row: thu tu dong sau khi loc (1..N); bo trong neu MCP thay dung 1 row khop.
+- filter = URL/path hoac Host substring — o Search HTTP history khop URL/path + Host, KHONG khop
+  header khac/body (da kiem 27/12/2026: Host `gw.webinar.ru` khop 59 row). Giong plan cua burp_ui.ps1.
+- row: vi tri trong danh sach da loc, sort cot `#` TANG DAN (cu nhat truoc = thu tu MCP history) (1..N);
+  bo trong neu MCP thay dung 1 row khop. burp_ui chon row bang keyboard (sort # asc -> wheel top ->
+  click dong dau -> Down row-1) nen row>3 (bang chi hien ~3 dong) van chon dung.
 - find/pane: tuy chon (vd find="Location", pane="response" de Burp cuon toi field chung minh).
 - source: "history" (mac dinh) | "repeater" (request idempotent — burp_ui -Action repeater se Send).
 - crop: preset "history"/"repeater" (mac dinh theo source), null (khong crop), hoac [x1,y1,x2,y2].
@@ -28,10 +31,12 @@ Lenh:
   python burp_capture.py <spec.json> --no-mcp     # bo qua precheck MCP
   python burp_capture.py <spec.json> --force      # xoa state + raw/crop/out cua cac task -> lam lai tu dau
   python burp_capture.py <spec.json> --after-first-verify   # alias cu (bo gate; state machine tu biet)
+  python burp_capture.py <spec.json> --approve 1 --ocr-allow-missing  # duyet khi OCR bao thieu (Read-verify la quyet dinh cuoi)
 
 MCP precheck (Burp MCP 127.0.0.1:9876): chi chay tren cac task can chup (pending) — dem row khop
-URL/path, loi neu row > so khop (tranh -RowIndex vuot so dong hien thi), in method/status tung row,
-canh bao neu find khong thay trong ~5.000 ky tu dau cua item. MCP history cu->moi; UI sort theo cot #.
+URL/path+Host (giong UI Search), loi neu 0 row / row > so khop, in method/status tung row,
+canh bao neu find khong thay trong ~5.000 ky tu dau cua item. MCP history cu->moi = sort cot # tang dan.
+`--approve` bi chan khi OCR bao thieu token bat buoc (ocr_ok=False) tru khi co `--ocr-allow-missing`.
 """
 from __future__ import annotations
 
@@ -149,6 +154,23 @@ def _req_line(item: dict) -> tuple[str, str, str]:
     return method, path, status
 
 
+def _ui_match(item: dict, filt: str) -> bool:
+    """O Search HTTP history (Burp 2026.7.3) khop URL/path + Host; khong khop header khac/body.
+
+    Da kiem 27/12/2026: filter host `gw.webinar.ru` khop 59 row (cac path khac nhau) -> UI Search co khop Host.
+    """
+    lines = (item.get("request") or "").splitlines()
+    if not lines:
+        return False
+    f = filt.lower()
+    if f in lines[0].lower():
+        return True
+    for ln in lines[1:40]:
+        if ln.lower().startswith("host:"):
+            return f in ln.split(":", 1)[1].strip().lower()
+    return False
+
+
 def _precheck_task(mcp: McpHttp, task: dict) -> list[str]:
     """In row khop filter; tra list loi (row vuot / 0 row / find khong thay)."""
     problems: list[str] = []
@@ -156,26 +178,34 @@ def _precheck_task(mcp: McpHttp, task: dict) -> list[str]:
     if not filt:
         return ["thieu filter"]
     items = _history_items(mcp, filt)
-    # Ui Search (o Search HTTP history) chi khop URL/path -> loc lai theo request line de dem giong UI
-    ui_hits = [it for it in items if filt in _req_line(it)[1]]
-    src = ui_hits if ui_hits else items
-    label = f"filter={filt!r} -> {len(src)} row khop URL/path"
+    # Ui Search (o Search HTTP history) khop URL/path + Host -> loc lai giong UI de dem row
+    ui_hits = [it for it in items if _ui_match(it, filt)]
+    src = ui_hits
+    label = f"filter={filt!r} -> {len(src)} row khop URL/path+host"
     if len(items) != len(src):
-        label += f" (raw MCP {len(items)} — regex khop ca body)"
-    print(f"  [mcp] {label} (MCP cu->moi; UI sort theo cot #)")
+        label += f" (MCP regex khop ca body/header: {len(items)} item, UI chi {len(src)} row)"
+    print(f"  [mcp] {label} (MCP cu->moi = sort cot # tang dan; burp_ui chon row bang keyboard)")
+    if not src:
+        problems.append(
+            f"filter khong khop row nao trong HTTP history (UI Search chi khop URL/path + Host, "
+            f"khong khop body/header khac): {filt!r}"
+        )
+        return problems
     for i, it in enumerate(src, 1):
         m, p, s = _req_line(it)
         print(f"      #{i}: {m} {p[:120]} -> {s}")
-    if not src:
-        problems.append(f"filter khong khop row nao trong HTTP history: {filt!r}")
-        return problems
+    if len(src) > 1:
+        print("      -> filter khop nhieu row: burp_ui chon row bang keyboard (sort # asc -> wheel top -> Down row-1)")
     row = task.get("row")
     if row is None:
         if len(src) == 1:
             task["row"] = 1
             print("      -> 1 row khop: dung row=1")
         else:
-            problems.append(f"filter khop {len(src)} row — dat 'row' trong spec (thu tu trong bang sau khi loc)")
+            problems.append(
+                f"filter khop {len(src)} row — dat 'row' trong spec "
+                "(row = vi tri trong danh sach da loc, sort cot `#` tang dan / cu nhat truoc)"
+            )
     else:
         try:
             row_i = int(row)
@@ -184,8 +214,7 @@ def _precheck_task(mcp: McpHttp, task: dict) -> list[str]:
             return problems
         if row_i < 1 or row_i > len(src):
             problems.append(
-                f"row={row_i} nhung chi co {len(src)} row khop — -RowIndex vuot qua so dong hien thi "
-                "(<=3 dong) se click truot im lang; loc filter unique hon hoac sua row"
+                f"row={row_i} nhung chi co {len(src)} row khop filter — sua filter hoac row"
             )
     find = task.get("find") or ""
     if find:
@@ -404,7 +433,8 @@ def _parse_selector(tasks: list[dict], sel: str) -> list[dict]:
     return hits
 
 
-def _approve(tasks: list[dict], state: dict, spec_dir: Path, selector: str) -> int:
+def _approve(tasks: list[dict], state: dict, spec_dir: Path, selector: str,
+             allow_ocr_missing: bool = False) -> int:
     rc = 0
     for s in [x.strip() for x in selector.split(",") if x.strip()]:
         hits = _parse_selector(tasks, s)
@@ -418,10 +448,17 @@ def _approve(tasks: list[dict], state: dict, spec_dir: Path, selector: str) -> i
                 print(f"[approve] task #{t['_idx']} dang o trang thai '{eff}' (can 'cropped' — Read-verify roi moi approve); bo qua")
                 rc = 1
                 continue
+            e = _entry(state, t)
+            if e.get("ocr_ok") is False and not allow_ocr_missing:
+                print(f"[approve] task #{t['_idx']} bi chan: OCR thieu token bat buoc "
+                      f"({e.get('ocr_missing')}) — anh co the sai dong/sai crop; Read-verify lai, "
+                      f"neu chac chan dung thi chay lai voi --ocr-allow-missing")
+                rc = 1
+                continue
+            if e.get("ocr_ok") is False:
+                print(f"[approve] --ocr-allow-missing #{t['_idx']}: OCR thieu "
+                      f"({e.get('ocr_missing')}) — Read-verify la quyet dinh cuoi")
             t["_out"].parent.mkdir(parents=True, exist_ok=True)
-            if _entry(state, t).get("ocr_ok") is False:
-                print(f"[approve] luu y #{t['_idx']}: OCR thieu bat buoc "
-                      f"({_entry(state, t).get('ocr_missing')}) — Read-verify la quyet dinh cuoi")
             shutil.copyfile(t["_crop"], t["_out"])
             _set_state(state, spec_dir, t, status="verified", error="", error_step="")
             print(f"[verified] #{t['_idx']} -> {t['out']}")
@@ -551,6 +588,8 @@ def main() -> int:
     ap.add_argument("--recrop", action="store_true", help="crop lai tu raw (khong chup lai; xoa anh cu neu co)")
     ap.add_argument("--no-ocr", action="store_true", help="tat OCR pre-check (Tesseract) sau crop")
     ap.add_argument("--ocr-strict", action="store_true", help="OCR thieu token bat buoc -> coi nhu loi (dung batch)")
+    ap.add_argument("--ocr-allow-missing", action="store_true",
+                    help="cho --approve khi OCR bao thieu (sau khi da Read-verify; mac dinh bi chan)")
     args = ap.parse_args()
 
     OCR_CFG["enabled"] = not args.no_ocr
@@ -562,7 +601,7 @@ def main() -> int:
     print(f"spec: {len(tasks)} task ({spec_dir})")
 
     if args.approve:
-        return _approve(tasks, state, spec_dir, args.approve)
+        return _approve(tasks, state, spec_dir, args.approve, allow_ocr_missing=args.ocr_allow_missing)
 
     if args.force:
         for t in tasks:
