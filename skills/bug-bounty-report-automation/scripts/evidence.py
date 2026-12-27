@@ -5,7 +5,7 @@ Cac ham chinh:
   read_http_request()    - doc raw request da luu (evidence/*_request.txt) de dan vao report
   format_http_request()  - tao block raw HTTP/1.1 request tu method/url/headers/body
   annotate()             - ve khung do (hoac nhieu khung) len anh PNG (chi khung, khong ve chu)
-  crop_shot()            - crop anh Burp lay phan Request + Response (2 pane) lam anh evidence
+  crop_shot()            - crop anh Burp lay phan Request + Response (2 pane) lam anh evidence (preset CROP_BOXES)
   check_shot()           - kiem nhanh anh screenshot khong den/trong/tran truoc khi Read
   shot_element()         - chup viewport Playwright + khung do quanh element (selector hoac box)
   Manifest               - quan ly manifest.json: buoc -> file anh -> caption
@@ -31,6 +31,14 @@ from PIL import Image, ImageDraw, ImageStat
 SCRIPTS_DIR = Path(__file__).resolve().parent
 BURP_PROXY = "http://127.0.0.1:8080"
 BURP_CA = SCRIPTS_DIR / "burp-ca.pem"
+
+# Preset crop box cho anh Burp full-res 1936x1048: (x1, y1, x2, y2) — vung 2 pane Request + Response
+# (tieu de Request/Response + tab Pretty/Raw/Hex + noi dung + thanh Search duoi cung).
+# Do tren Burp Pro 2026.7.3, cua so maximize 1936x1048 (27/12/2026); khong dung cho kich thuoc khac.
+CROP_BOXES = {
+    "history": (4, 250, 1570, 990),    # HTTP history viewer -> 1566x740
+    "repeater": (4, 180, 1570, 968),   # Repeater tab -> 1566x788
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -175,16 +183,28 @@ def annotate(src_png: str | Path, rects, out_png: str | Path | None = None, colo
 def crop_shot(src_png: str | Path, box, out_png: str | Path | None = None):
     """Crop anh chup cua so Burp lay phan Request + Response (2 pane) lam anh evidence.
 
-    box = (x1, y1, x2, y2) tinh bang pixel tren anh goc (vd anh full-res 1936x1048).
+    box = (x1, y1, x2, y2) tinh bang pixel tren anh goc (vd anh full-res 1936x1048),
+    HOAC ten preset trong CROP_BOXES: "history" (HTTP history viewer) | "repeater" (tab Repeater).
+    Preset chi dung cho anh full-res 1936x1048 (sai kich thuoc -> ValueError, do lai box/truyen tuple).
     Vung giu: tieu de Request/Response + thanh tab Pretty/Raw/Hex + noi dung request/response;
     bo bang HTTP history/Repeater tab bar, cot Inspector, status bar.
     Tra ve duong dan file anh da crop (ghi de src neu out_png=None).
     """
     src_png = Path(src_png)
     out_png = Path(out_png) if out_png else src_png
-    x1, y1, x2, y2 = (int(v) for v in box)
     img = Image.open(src_png)
     w, h = img.size
+    if isinstance(box, str):
+        key = box.strip().lower()
+        if key not in CROP_BOXES:
+            raise KeyError(f"crop_shot: khong co preset '{box}' (co: {', '.join(CROP_BOXES)})")
+        if (w, h) != (1936, 1048):
+            raise ValueError(
+                f"crop_shot: preset '{key}' chi dung cho anh 1936x1048 (anh nay {w}x{h}); "
+                "chup full-res/maximize cua so Burp hoac truyen tuple (x1,y1,x2,y2)"
+            )
+        box = CROP_BOXES[key]
+    x1, y1, x2, y2 = (int(v) for v in box)
     x1, x2 = max(0, min(x1, w)), max(0, min(x2, w))
     y1, y2 = max(0, min(y1, h)), max(0, min(y2, h))
     if x2 <= x1 or y2 <= y1:

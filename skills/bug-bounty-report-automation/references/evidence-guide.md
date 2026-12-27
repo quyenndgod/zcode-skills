@@ -65,6 +65,7 @@ nodeRepl.emitImage(png);
 ### Crop ảnh Burp — Request + Response
 - Ảnh Burp đưa vào report là **vùng 2 pane Request + Response** của đúng request: gồm tiêu đề `Request`/`Response`, thanh tab Pretty/Raw/Hex và nội dung (request line + headers + body; status line + response headers + body chứng minh). Bỏ: bảng HTTP history/Repeater tab bar, cột Inspector, thanh status bar.
 - Cách làm: chụp full-res cửa sổ Burp như trên (1936x1048) → xác định box `(x1, y1, x2, y2)` của vùng 2 pane → `evidence.crop_shot(src_png, box, out_png)` (PIL crop). Có thể chụp trực tiếp vùng pane bằng `CopyFromScreen` với rect thay vì crop sau.
+- Nhanh: preset `evidence.crop_shot(src, "history" | "repeater", out)` (`evidence.CROP_BOXES`, ảnh 1936x1048) hoặc `shot_window.ps1 -ProcessName BurpSuite -Rect "4,250,1570,990"` (chụp thẳng vùng pane, khỏi crop sau) — box đo trên Burp Pro 2026.7.3 maximized, xem `references/burp-ui.md`.
 - Không crop mất nội dung chứng minh (status/header/body/anchor); ảnh crop xong vẫn Read-verify 1 lần (method/path/status/anchor khớp `evidence/*_request.txt`).
 - **Body / `Location` phải nhìn thấy trong ảnh**: header `Cookie`/`Set-Cookie` dài (vd form login IdP) đẩy body / `Location` xuống dưới phần cuộn của pane → dùng `-Find "<anchor>" -Pane request|response` để Burp cuộn tới trước khi chụp (vd anchor `email_otp`, `Location`, `openid_connect_login`). Ảnh không thấy field chứng minh = chưa đạt.
 - Ảnh toàn cửa sổ chỉ là bước trung gian (không đưa vào report, không cần lưu lại trừ khi muốn backup).

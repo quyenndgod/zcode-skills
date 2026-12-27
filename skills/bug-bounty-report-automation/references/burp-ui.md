@@ -23,6 +23,7 @@ evidence.crop_shot(RAW_PNG, (x1, y1, x2, y2), OUT_PNG)   # PIL crop
 - Cách xác định box: trên ảnh full-res 1936x1048, đo vùng pane (Repeater: pane bắt đầu dưới thanh Send; HTTP history: viewer ở dưới bảng; cạnh trái = mép trái pane Request, cạnh phải = mép phải pane Response). Có thể chụp trực tiếp vùng pane bằng `CopyFromScreen` với rect thay vì crop sau.
 - Ảnh crop phải còn method + path, status, body chứng minh; ảnh crop xong mới Read-verify 1 lần.
 - Ảnh toàn cửa sổ chỉ là bước trung gian (không đưa vào report).
+- **Preset crop sẵn (ảnh full-res 1936x1048)**: `evidence.CROP_BOXES` = `history` `(4,250,1570,990)` → 1566x740 | `repeater` `(4,180,1570,968)` → 1566x788 → `evidence.crop_shot(src, "history", out)` hoặc `"repeater"` (sai kích thước ảnh sẽ raise — chụp full-res/maximize hoặc truyền tuple). `shot_window.ps1 -ProcessName BurpSuite -Rect "4,250,1570,990"` chụp thẳng vùng pane, khỏi crop sau. Đo trên Burp Pro 2026.7.3 maximized 1936x1048 (27/12/2026).
 
 ## Computer Use (CUA) — điều hướng Burp
 
@@ -77,6 +78,8 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 — 1 process PowerShell, 1 lần focus, không khởi động lại cho từng ảnh.
 - Chạy batch nhiều ảnh thì **Read-verify ảnh đầu tiên ngay** (trước khi tin các ảnh còn lại): tách task đầu ra plan riêng hoặc chạy `-Action history` cho ảnh đầu; sai thì sửa filter/index/`-Find` rồi mới chạy phần còn lại.
 - Restart Burp (temp project: history mất khi restart) **trước** lượt chụp cuối để history sạch & giải phóng bộ nhớ — đừng restart sau khi đã chụp.
+- (Tuỳ chọn) `scripts/burp_capture.py <spec.json>` — spec list task `{"out","filter","row"?,"find"?,"pane"?,"source"?,"crop"?}` (out/filter tính từ thư mục spec): MCP precheck (đếm row khớp URL/path — lỗi nếu `row` > số row — in method/status) → `burp_ui.ps1 -Action batch`/`repeater` → crop preset → `check_shot`; >1 task thì **dừng sau ảnh đầu** (gate Read-verify → chạy lại `--after-first-verify`); không ghi đè file đã có (`--force` mới ghi đè); `--list` chỉ in row khớp; `--no-mcp` bỏ precheck.
+- Preflight trước lượt chụp: `python scripts/preflight.py <REPORT_DIR>` — check Burp/8080/CA/MCP 9876/cửa sổ 1936x1048/RAM + backup `screenshots/`.
 
 ### Lệnh mẫu
 - Đảm bảo Burp chạy: `burp_ui.ps1 -Action ensure`
