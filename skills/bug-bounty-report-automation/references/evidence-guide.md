@@ -51,10 +51,22 @@ nodeRepl.emitImage(png);
 - Nguồn chụp: Repeater hoặc HTTP history (đúng request) — **ảnh cuối luôn là crop phần Request + Response** (bỏ bảng history/tab/Inspector); chuỗi tự chạy/đối chứng cũng chọn đúng row/pane rồi crop.
 - OAST/exfil: dùng Burp Collaborator theo `references/oast-collaborator.md` — tạo subdomain unique, gửi payload exfil, bấm Poll now, mở interaction, chụp ảnh Collaborator có timestamp + path/query chứa dữ liệu; manifest `kind="oast"`. Fallback interactsh/webhook.site/self-host nếu chương trình cấm OAST/domain ngoài hoặc Collaborator bị chặn.
 
+### Chuỗi nhiều bước: giữ HTTP history nhỏ (tránh Burp OOM)
+- **Không cho cả trình duyệt đi qua proxy Burp cho cả chuỗi**: mỗi trang load kéo theo hàng trăm request (JS/CSS/ảnh/font) → HTTP history phình hàng nghìn dòng, Burp có thể OOM crash (`hs_err_pid*.log` trong thư mục cài Burp) và mất history.
+- Cách nhẹ: browser chạy **trực tiếp** (không proxy); các request API chính gửi bằng `send_via_burp` với cookie lấy từ CDP (`Network.getAllCookies`) — cookie gửi kèm trong header `Cookie`; session thường chỉ vài cookie (vd JSESSIONID + XSRF-TOKEN).
+- Nếu cần request do browser phát (POST form, redirect chain) xuất hiện trong HTTP history: dùng **PAC** chỉ route host cần qua Burp + **warm disk cache** để static assets không đi qua Burp:
+  - PAC serve qua HTTP nội bộ (vd `python -m http.server 8765` → `http://127.0.0.1:8765/x.pac`); Chrome bỏ qua PAC `file://`. `FindProxyForURL` nhận host (URL https thường bị cắt path) → khớp theo host, không theo path.
+  - Warm: mở 1 lần **trực tiếp** (cùng `--user-data-dir`) trang có static assets (max-age lớn) → cache đĩa; lần chạy PAC dùng cùng profile → static lấy từ cache, chỉ HTML/redirect/form-POST vào Burp (3–5 request/luồng thay vì ~hàng trăm).
+  - Mỗi luồng dùng `--user-data-dir` mới (profile cũ còn cookie → form login không hiện / đã đăng nhập sẵn).
+- Restart Burp trước lượt chụp cuối để có HTTP history sạch (temp project: history mất khi restart) — đừng restart sau khi đã chụp.
+- Hạn chế trigger OTP/email code: mỗi lần gửi OTP có thể bị IdP rate-limit (trang lỗi chung kiểu `VIEW_GENERIC_ERROR_PAGE`) — gom các bước cần OTP vào 1 lượt, không retry dồn; nếu bị chặn thì chờ, đừng đốt thêm attempt.
+- **Không ghi đè ảnh đã đạt**: script chỉ `save_screenshot` sau khi kiểm tra đúng trạng thái (pid/marker/text); ảnh của lần lỗi lưu tên khác hoặc xoá; backup `screenshots/` trước khi chạy lại chuỗi.
+
 ### Crop ảnh Burp — Request + Response
 - Ảnh Burp đưa vào report là **vùng 2 pane Request + Response** của đúng request: gồm tiêu đề `Request`/`Response`, thanh tab Pretty/Raw/Hex và nội dung (request line + headers + body; status line + response headers + body chứng minh). Bỏ: bảng HTTP history/Repeater tab bar, cột Inspector, thanh status bar.
 - Cách làm: chụp full-res cửa sổ Burp như trên (1936x1048) → xác định box `(x1, y1, x2, y2)` của vùng 2 pane → `evidence.crop_shot(src_png, box, out_png)` (PIL crop). Có thể chụp trực tiếp vùng pane bằng `CopyFromScreen` với rect thay vì crop sau.
 - Không crop mất nội dung chứng minh (status/header/body/anchor); ảnh crop xong vẫn Read-verify 1 lần (method/path/status/anchor khớp `evidence/*_request.txt`).
+- **Body / `Location` phải nhìn thấy trong ảnh**: header `Cookie`/`Set-Cookie` dài (vd form login IdP) đẩy body / `Location` xuống dưới phần cuộn của pane → dùng `-Find "<anchor>" -Pane request|response` để Burp cuộn tới trước khi chụp (vd anchor `email_otp`, `Location`, `openid_connect_login`). Ảnh không thấy field chứng minh = chưa đạt.
 - Ảnh toàn cửa sổ chỉ là bước trung gian (không đưa vào report, không cần lưu lại trừ khi muốn backup).
 
 ### Fallback Playwright (chỉ khi IAB không dùng được hoặc bước đó bắt buộc traffic qua Burp)
@@ -131,4 +143,5 @@ m.add(step=4, file="screenshots/buoc-4-xss.png", caption="...", kind="browser")
 - [ ] Không có thanh nhãn/chữ chú thích/mũi tên/watermark trên ảnh; chỉ khung đỏ không chữ; ảnh terminal là screenshot thật (không render/vẽ chữ)
 - [ ] Đã Read từng ảnh 1 lần sau khi chụp (ảnh chụp lại/sửa thì Read lại), không ảnh nào đen/trống/cắt mất nội dung; nội dung ảnh khớp số liệu trong text
 - [ ] Ảnh Burp là ảnh crop đúng vùng Request + Response của đúng request (không phải cửa sổ khác); request trong ảnh đúng cái cần chụp; nếu ảnh CUA 1280x688 thì chữ vẫn đọc rõ (hoặc chụp lại full-res bằng `shot_window.ps1`)
+- [ ] Ảnh Burp thấy đủ field chứng minh (body / `Location` / status) — không bị cuộn khuất; ảnh chụp lại đã Read-verify
 - [ ] Đã tạo `REPORT_PREVIEW.md` + `REPORT_PREVIEW.html` và `REPORT_PREVIEW.vi.md` + `REPORT_PREVIEW.vi.html` (khi report có ảnh)

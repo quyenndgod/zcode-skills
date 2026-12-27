@@ -63,6 +63,11 @@ evidence.crop_shot(RAW_PNG, (x1, y1, x2, y2), OUT_PNG)   # PIL crop
 - `-Find "<anchor>"` + `-Pane response|request`: gõ anchor vào ô Search của viewer → Burp highlight + cuộn tới match đầu tiên; chọn anchor là dòng quyết định (field/giá trị cụ thể), không chọn từ chung.
 - Nếu `-Find` không cuộn tới đúng chỗ (layout lạ): `burp_ui.ps1 -Action wheel -X 1000 -Y 800 -Delta -450 -Out "<file>"` rồi `-Action shot -Out "<file>"`.
 
+### Chọn đúng dòng (RowIndex) & sort — bẫy thường gặp
+- Bảng HTTP history có thể chỉ hiện ~3 dòng (splitter); `-RowIndex N` với N lớn hơn số dòng hiển thị sẽ click vào vùng viewer → **selection không đổi (im lặng)** → ảnh ra dòng cũ. Luôn Read-verify method/path/status/anchor sau khi chụp.
+- Sort: click cột `#` để sắp xếp lại (click lần nữa đảo chiều); sort có thể bị đổi bởi thao tác trước đó → **không giả định "dòng đầu = mới nhất"**. Muốn dòng cụ thể ngoài top: dùng filter substring unique hơn, hoặc chọn đúng dòng bằng CUA rồi `-Action shot` (CUA scroll/click trong bảng nhỏ dễ trượt — không dựa vào).
+- Cần cuộn pane tới body/`Location`: dùng `-Find "<anchor>" -Pane request|response` (gõ vào ô Search của viewer → Burp highlight + cuộn tới match) — áp dụng khi Cookie/Set-Cookie dài đẩy body/`Location` xuống dưới.
+
 ### Batch nhiều ảnh
 Viết `plan.json` = danh sách `{"filter": "<URL/path substring>", "row": 1, "find": "<anchor>", "pane": "response", "out": "<file>.png"}` rồi chạy:
 ```powershell
@@ -80,6 +85,9 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 
 ### Xử lý tình huống
 - **Ảnh chụp ra sai request** (filter trống/chọn nhầm row): Read ảnh verify (method/path/x-request-id) → chụp lại bằng CUA (ổn định hơn) hoặc chỉnh toạ độ profile; không nhận ảnh chỉ vì thấy status 200.
+- Ảnh ra trùng dòng trước / không đổi selection: `-RowIndex` vượt quá số dòng hiển thị (bảng chỉ ~3 dòng) hoặc sort bị đổi → dùng filter substring unique hơn, click cột `#` để sort lại, hoặc CUA chọn dòng; verify bằng nội dung ảnh.
+- Ảnh thiếu body / `Location` (pane bị cuộn vì Cookie/Set-Cookie dài): `-Find "<anchor>" -Pane request|response` trước khi chụp (vd `email_otp`, `Location`).
+- Burp treo/crash OOM khi HTTP history lớn (hàng nghìn dòng): restart Burp (temp project mất history) → chụp lại; phòng ngừa: không cho browser đi qua Burp cả chuỗi (xem `evidence-guide.md` mục "Chuỗi nhiều bước: giữ HTTP history nhỏ").
 - Burp lệch tab/không thấy request → nhờ người dùng bấm đúng request trong Burp rồi chạy `-Action shot -Out "<file>"`, hoặc dùng CUA.
 - Trong lúc script chạy, chuột bị điều khiển — nhắc người dùng không dùng chuột.
 - Ảnh Burp phải đúng cửa sổ Burp: sau khi chụp, Read ảnh để xác nhận; nếu ảnh là cửa sổ khác (người dùng chuyển cửa sổ giữa lúc script chạy) → chạy `-Action focus` rồi chụp lại.
