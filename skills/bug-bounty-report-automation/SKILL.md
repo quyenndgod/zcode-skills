@@ -45,6 +45,14 @@ Lớp tự động hoá quanh skill `security-report-writer` theo thứ tự **V
 - **Khối "Cần pentester kiểm tra trước khi nộp" chỉ ở bản VI**: `REPORT.vi.md` (bản đọc nội bộ) giữ khối này; `REPORT.md` (EN nộp) và `REPORT_PREVIEW.md` (bản paste platform) **không** chứa khối này (không có `**Cần pentester kiểm tra trước khi nộp:**` / `Notes for the pentester`).
 - **Báo cáo song ngữ**: `REPORT.md` = English (bản nộp cho triage), `REPORT.vi.md` = tiếng Việt (bản đọc hiểu) — cùng facts, cùng ảnh, cùng 4 phần.
 
+## Subagent (tuỳ chọn — không thay quy trình chính)
+Chỉ dùng `Agent` tool (thường `subagent_type: Explore`, read-only) cho việc **read-only, độc lập**, không đụng session/Burp/IAB:
+- **Review report đã giao** (`reports/<slug>/`): giao cho subagent read-only đọc `REPORT.md`/`REPORT.vi.md` + `evidence/` + `screenshots/`, đối chiếu "Bảng kiểm trước khi nộp" (`references/evidence-guide.md`), trả verdict + danh sách sửa cụ thể (`file:line`). Không gửi request, không chụp ảnh.
+- **Quét workspace tìm note/artifact** đầu Bước 0 khi thư mục finding nhiều file/report cũ → `Explore` trả về danh sách file + trích đoạn.
+- **Fact-check cuối trước khi nộp** (Bước 3): đối chiếu số liệu/status/ID trong report với evidence + ảnh (OCR), trả về danh sách lệch; bù cho check cơ học của `report_render.py`.
+Không giao subagent: verify/chain (Bước 0/0b), viết EN/VI song song, chụp Burp/browser — tài nguyên desktop độc quyền (Burp foreground 1936x1048, một desktop CUA, một phiên IAB) và cần chung một phiên state (luật "một finding = một session"). Muốn agent riêng (vd `report-reviewer`) thì tạo ở Settings → Subagents; skill chỉ gọi `Agent` tool.
+Prompt cho subagent phải kèm đường dẫn report/evidence + checklist + ràng buộc read-only (không sửa file, không gửi request); trả về ngắn gọn: verdict, danh sách sửa (`file:line`), điểm chưa kiểm được. Kết quả subagent chỉ là gợi ý — main agent vẫn tự kiểm lại và chịu trách nhiệm sửa file.
+
 ## Scripts (trong `scripts/` cạnh file này)
 | File | Tác dụng |
 |---|---|
@@ -79,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 ## Quy trình
 
 ### Bước 0 — Verify lỗi (bắt buộc, chưa viết report)
-- **Chế độ review report đã giao**: nếu `reports\<slug>\REPORT.md` đã tồn tại và người dùng nói "xem lại / review / check report" (không phải "kiểm tra lỗi còn không") → **không** chạy lại verify, không gửi request mới, không chụp lại: đọc `REPORT.md`/`REPORT.vi.md` đối chiếu với `evidence/` + `screenshots/` của chính nó, trả verdict (đạt / cần sửa) và danh sách sửa cụ thể (sai số liệu, claim quá bằng chứng, ảnh thiếu/lệch bước, placeholder còn sót, lệch EN-VI). Chỉ verify lại khi người dùng yêu cầu rõ.
+- **Chế độ review report đã giao**: nếu `reports\<slug>\REPORT.md` đã tồn tại và người dùng nói "xem lại / review / check report" (không phải "kiểm tra lỗi còn không") → **không** chạy lại verify, không gửi request mới, không chụp lại: đọc `REPORT.md`/`REPORT.vi.md` đối chiếu với `evidence/` + `screenshots/` của chính nó, trả verdict (đạt / cần sửa) và danh sách sửa cụ thể (sai số liệu, claim quá bằng chứng, ảnh thiếu/lệch bước, placeholder còn sót, lệch EN-VI). Chỉ verify lại khi người dùng yêu cầu rõ. Việc đọc/đối chiếu có thể giao cho subagent read-only (mục Subagent) — kết quả vẫn do main agent kiểm lại.
 - **Kiểm tra report trùng**: rà `reports\` hiện có trước khi tạo report mới; nếu finding cùng root cause/endpoint với report đã giao → gộp/cập nhật report đó (ghi rõ đang cập nhật report nào), không tạo report trùng. Cùng root cause ở nhiều finding → gộp thành một report.
 - Đọc message người dùng; tìm note/artifact liên quan trong workspace (thư mục finding, `payload*.txt`, `carrier_url.txt`, `*.py`, `VALIDATION_REPORT.md`, report cũ...).
 - Chốt: host/endpoint, method, payload, account/role, các bước tái hiện, kết quả mong đợi.
@@ -132,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Admin\.zcode\skills\bug-bount
 ### Bước 3 — Ghép ảnh & tự kiểm
 - Nếu dùng `report_render.py` (Bước 1): render lại sau khi có ảnh xong — script tự thay `{{img:...}}`, tạo `REPORT_PREVIEW*.md/.html`, manifest và check placeholder/ảnh; ảnh đã Read ở Bước 2 không cần Read lại, chỉ Read ảnh vừa chụp lại/sửa và rà text.
 - Nếu ghép tay: thay `[Chèn hình ảnh minh họa bước X]` bằng `![Bước X](screenshots/buoc-X-<slug>.png)` (thụt lề 4 space) trong cả `REPORT.vi.md` và `REPORT.md` (EN dùng `![Step X](...)`).
-- **Chạy toàn bộ "Bảng kiểm trước khi nộp"** trong `references/evidence-guide.md` (placeholder, 4 phần, Affected APIs, không bên lề, không Dọn dẹp/Cleanup, bản EN không khối pentester, Burp-first gate, ảnh nguyên bản, report ngắn gọn/tự đủ, OAST, impact cao nhất, manifest).
+- **Chạy toàn bộ "Bảng kiểm trước khi nộp"** trong `references/evidence-guide.md` (placeholder, 4 phần, Affected APIs, không bên lề, không Dọn dẹp/Cleanup, bản EN không khối pentester, Burp-first gate, ảnh nguyên bản, report ngắn gọn/tự đủ, OAST, impact cao nhất, manifest). Có thể giao bước đối chiếu số liệu/status/ID (text ↔ evidence ↔ ảnh) cho subagent read-only (mục Subagent) rồi tự kiểm lại kết quả.
 - **Re-check Gate sau khi ghép ảnh**: đối chiếu ảnh đã Read ở Bước 2 với text (status, byte count, member, payload); ảnh nào vừa chụp lại/sửa thì Read lại. Nếu nội dung ảnh khác text/số liệu → sửa text ở cả `REPORT.md` và `REPORT.vi.md` cho khớp ảnh (và cập nhật evidence nếu cần), rồi chạy lại self-check của `security-report-writer` trước khi trả lời.
 - **Tạo bản xem trước hiển thị ảnh** (khi report có ảnh; **chỉ làm tay khi KHÔNG dùng `report_render.py`** — script ở Bước 1 đã tự sinh `REPORT_PREVIEW*.md` + `.html` bằng pandoc, không cần chạy lại): `REPORT.md` bọc nội dung trong code fence 4 backtick nên ảnh chỉ hiện dạng text khi mở bằng Markdown viewer. Tạo `REPORT_PREVIEW.md` = bản EN bỏ các dòng fence 4 backtick (giữ nguyên nội dung), rồi chạy trong thư mục report (`cd <REPORT_DIR>`) để render HTML tự chứa ảnh: `pandoc REPORT_PREVIEW.md -f gfm -t html5 -s --embed-resources --resource-path=. -o REPORT_PREVIEW.html`. Tạo thêm bản VI: `REPORT_PREVIEW.vi.md` = bản `REPORT.vi.md` bỏ các dòng fence 4 backtick, rồi `pandoc REPORT_PREVIEW.vi.md -f gfm -t html5 -s --embed-resources --resource-path=. -o REPORT_PREVIEW.vi.html`. `REPORT.md` (fenced) vẫn là bản lưu/đính kèm; `REPORT_PREVIEW.html` là bản người dùng mở để xem ảnh; khi paste lên platform (Intigriti/HackerOne...) dùng nội dung `REPORT_PREVIEW.md` (fence-free) để ảnh render.
 - Trả lời ngắn: verdict verify, đường dẫn `REPORT.md`, danh sách ảnh theo bước, điểm cần người dùng xem lại.
@@ -164,4 +172,4 @@ C:\Users\Admin\Documents\Bug bounty\reports\<slug>\
 - **Report**: 1 nguồn `report_state.json` + template + `report_render.py`; không sửa tay ID trong 2 bản.
 
 ## Tự kiểm skill (sau khi sửa)
-Chạy các prompt trong `references/test-prompts.md` (verify-only, review, FAILED, non-XSS, nộp platform, khối API + không bên lề, ưu tiên chụp ảnh, Burp-first nhiều biến thể kiểu finding-157, ngoại lệ terminal, báo cáo ngắn gọn không Phụ lục, OAST/exfil Collaborator, template + placeholder ảnh, chụp Burp bằng Computer Use + full-res, crop Request + Response không che `***`, chuỗi nhiều bước giữ history nhỏ) trước khi dùng lại cho finding mới.
+Chạy các prompt trong `references/test-prompts.md` (verify-only, review, FAILED, non-XSS, nộp platform, khối API + không bên lề, ưu tiên chụp ảnh, Burp-first nhiều biến thể kiểu finding-157, ngoại lệ terminal, báo cáo ngắn gọn không Phụ lục, OAST/exfil Collaborator, template + placeholder ảnh, chụp Burp bằng Computer Use + full-res, crop Request + Response không che `***`, chuỗi nhiều bước giữ history nhỏ, subagent review/fact-check read-only) trước khi dùng lại cho finding mới.
