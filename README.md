@@ -8,6 +8,7 @@ Bộ skill cá nhân cho ZCode, cài một lệnh trên mọi máy và cập nh�
 |---|---|
 | [`bug-bounty-report-automation`](skills/bug-bounty-report-automation/SKILL.md) | Verify lỗi bug bounty |
 | [`description-program`](skills/description-program/SKILL.md) | Tóm tắt nội dung bug bounty program thành description gọn cho tool testing (Artex): scope, out-of-scope, ghi chú truy cập. |
+| [`desktop-app-api-pentest`](skills/desktop-app-api-pentest/SKILL.md) | Pentest Windows desktop app (installer black-box) và backend API theo hướng impact-first: static scan → dynamic capture → API test → coverage matrix → verify + tổng hợp evidence. |
 
 ## Cách hoạt động
 
@@ -58,4 +59,5 @@ Script cài đặt tự sao lưu thư mục skill cũ (nếu có) thành `<tên>
 - Windows dùng **junction** (`mklink /J`), không cần quyền admin. Linux/macOS dùng symlink.
 - Nếu máy có user Windows khác `Admin`, các ví dụ đường dẫn trong `SKILL.md` ghi `C:\Users\Admin\...` — thay bằng `%USERPROFILE%` (PowerShell: `$env:USERPROFILE`).
 - `bug-bounty-report-automation` cần: Python 3 (`requests`, `Pillow`, `playwright` + `python -m playwright install chromium`), Burp Suite, và skill `security-report-writer` (không nằm trong repo này).
+- `desktop-app-api-pentest` cần: Python 3.10+ (`requests`, `mitmproxy`, `pefile`), 7-Zip (`7z` trong PATH), Node ≥ 22 (cho `cdp.mjs`/`cdp_iframe_eval.mjs`), và `@electron/asar` khi unpack Electron.
 - `shots/`, `__pycache__/`, `evidence/`, `screenshots/`, `reports/` là artifact khi chạy, không commit (xem `.gitignore`).
