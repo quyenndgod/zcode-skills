@@ -6,6 +6,7 @@ Bộ skill cá nhân cho ZCode, cài một lệnh trên mọi máy và cập nh�
 
 | Skill | Mô tả |
 |---|---|
+| [`browser-extension-pentest`](skills/browser-extension-pentest/SKILL.md) | Pentest browser extension Chrome/Chromium (MV3/MV2, CRX3) theo hướng impact-first: unpack CRX → static scan manifest/messaging → dynamic lab Chrome+CDP → kiểm tra DOM XSS, message, CSP, identity → verify + tổng hợp finding. |
 | [`bug-bounty-report-automation`](skills/bug-bounty-report-automation/SKILL.md) | Verify lỗi bug bounty |
 | [`description-program`](skills/description-program/SKILL.md) | Tóm tắt nội dung bug bounty program thành description gọn cho tool testing (Artex): scope, out-of-scope, ghi chú truy cập. |
 | [`desktop-app-api-pentest`](skills/desktop-app-api-pentest/SKILL.md) | Pentest Windows desktop app (installer black-box) và backend API theo hướng impact-first: static scan → dynamic capture → API test → coverage matrix → verify + tổng hợp evidence. |
@@ -60,4 +61,5 @@ Script cài đặt tự sao lưu thư mục skill cũ (nếu có) thành `<tên>
 - Nếu máy có user Windows khác `Admin`, các ví dụ đường dẫn trong `SKILL.md` ghi `C:\Users\Admin\...` — thay bằng `%USERPROFILE%` (PowerShell: `$env:USERPROFILE`).
 - `bug-bounty-report-automation` cần: Python 3 (`requests`, `Pillow`, `playwright` + `python -m playwright install chromium`), Burp Suite, và skill `security-report-writer` (không nằm trong repo này).
 - `desktop-app-api-pentest` cần: Python 3.10+ (`requests`, `mitmproxy`, `pefile`), 7-Zip (`7z` trong PATH), Node ≥ 22 (cho `cdp.mjs`/`cdp_iframe_eval.mjs`), và `@electron/asar` khi unpack Electron.
+- `browser-extension-pentest` cần: Python 3.10+ (stdlib), Node ≥ 22 (cho `cdp.mjs`/`recover_sources.mjs`), Chromium hoặc Chrome for Testing cho lab động (có thể cài bằng `npx playwright install chromium`); `mitmproxy` là tuỳ chọn khi cần bắt traffic.
 - `shots/`, `__pycache__/`, `evidence/`, `screenshots/`, `reports/` là artifact khi chạy, không commit (xem `.gitignore`).
